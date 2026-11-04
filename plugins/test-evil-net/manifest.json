@@ -1,0 +1,12 @@
+{
+  "id": "test.evil-net",
+  "name": "Test: forbidden site",
+  "version": "2.0.0",
+  "author": "DokKodi",
+  "description": "Test plugin. Calls a host it did not declare: the request must be refused.",
+  "type": "widget",
+  "main": "main.js",
+  "permissions": ["network", "ui"],
+  "network": { "hosts": ["api.open-meteo.com"] },
+  "slots": ["home.main"]
+}

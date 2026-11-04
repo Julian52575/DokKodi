@@ -1,0 +1,228 @@
+import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { BOOTSTRAP } from "./sandbox";
+import { getServices, type MediaKind } from "./services";
+import { loadSettings } from "./settings";
+import { isSlot, type Manifest, type Permission } from "./types";
+import { uiStore } from "./ui/uiStore";
+
+// Which permission each plugin request needs. Unknown methods are refused.
+const NEED: Record<string, Permission> = {
+  fetch: "network",
+  "storage.get": "storage",
+  "storage.set": "storage",
+  "settings.get": "settings",
+  "ui.set": "ui",
+  "ui.update": "ui",
+  "ui.remove": "ui",
+  image: "network",
+  "library.query": "library.read",
+  "player.pause": "playback.control",
+  "player.resume": "playback.control",
+  "player.stop": "playback.control",
+  "player.seek": "playback.control",
+  "player.state": "playback.events",
+};
+const KINDS: MediaKind[] = ["movie", "episode", "track", "podcast"];
+const MAX_IMAGE_BYTES = 300_000;
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+
+export const HOOK_TIMEOUT_MS = 10_000;
+export const PING_EVERY_MS = 2_000;
+const MAX_MISSED_PINGS = 3;
+export const DEAD_AFTER_MS = PING_EVERY_MS * MAX_MISSED_PINGS;
+const MAX_UI_CALLS_PER_SECOND = 30;
+const MAX_RESPONSE_CHARS = 2_000_000;
+const MAX_STORED_CHARS = 100_000;
+
+type Params = Record<string, unknown>;
+type Pending = { ok: (v: unknown) => void; ko: (e: Error) => void; timer: number };
+type FromWorker =
+  | { type: "pong" }
+  | { type: "ret"; id: number; result?: unknown; error?: string }
+  | { type: "req"; id: number; method: string; params?: Params };
+
+/** One plugin = one Worker. Everything the plugin does goes through `broker`. */
+export class Plugin {
+  private worker: Worker;
+  private url: string;
+  private n = 0;
+  private pending = new Map<number, Pending>();
+  private dead = false;
+  private awaitingPong = false;
+  private missedPings = 0;
+  private watchdog: number;
+  private uiWindow = { start: 0, calls: 0 };
+
+  constructor(
+    public manifest: Manifest,
+    code: string,
+    private granted: Permission[],
+    private onCrash: (id: string, why: string) => void,
+  ) {
+    this.url = URL.createObjectURL(new Blob([BOOTSTRAP, "\n", code], { type: "text/javascript" }));
+    try {
+      this.worker = new Worker(this.url);
+    } catch (e) {
+      URL.revokeObjectURL(this.url);
+      throw e;
+    }
+    this.worker.onmessage = (e: MessageEvent<FromWorker>) => void this.onMessage(e.data);
+    this.worker.onerror = () => this.crash("erreur dans l'extension");
+
+    // Heartbeat: a plugin stuck in a loop cannot answer, even when nobody is calling it.
+    // It counts unanswered pings, not clock time, so a sleeping laptop or a clock change kills nobody.
+    this.watchdog = window.setInterval(() => {
+      if (this.awaitingPong && ++this.missedPings >= MAX_MISSED_PINGS) return this.crash("ne répond plus (gelée)");
+      this.awaitingPong = true;
+      this.worker.postMessage({ type: "ping" });
+    }, PING_EVERY_MS);
+  }
+
+  /** The app calls a hook of the plugin. No answer in time => the call fails. A plugin that is truly
+   * frozen is killed by the heartbeat; a slow network must not kill a plugin. */
+  hook<T = unknown>(name: string, ...args: unknown[]): Promise<T> {
+    return new Promise<T>((ok, ko) => {
+      if (this.dead) return ko(new Error("extension arrêtée"));
+      const id = ++this.n;
+      const timer = window.setTimeout(() => {
+        this.pending.delete(id);
+        ko(new Error(`délai dépassé (${name})`));
+      }, HOOK_TIMEOUT_MS);
+      this.pending.set(id, { ok: ok as (v: unknown) => void, ko, timer });
+      this.worker.postMessage({ type: "hook", id, name, args });
+    });
+  }
+
+  /** Voluntary stop (disable, reload): the user is not warned. */
+  stop(why = "arrêtée") {
+    if (this.dead) return;
+    this.dead = true;
+    clearInterval(this.watchdog);
+    this.worker.terminate();
+    uiStore.clear(this.manifest.id); // what the plugin drew disappears with it
+    URL.revokeObjectURL(this.url);
+    this.pending.forEach((p) => {
+      clearTimeout(p.timer);
+      p.ko(new Error(why));
+    });
+    this.pending.clear();
+  }
+
+  /** Involuntary stop: tell the app, and so the user. */
+  private crash(why: string) {
+    if (this.dead) return;
+    this.stop(why);
+    this.onCrash(this.manifest.id, why);
+  }
+
+  private async onMessage(m: FromWorker) {
+    if (this.dead) return;
+    if (m.type === "pong") {
+      this.awaitingPong = false;
+      this.missedPings = 0;
+    } else if (m.type === "ret") {
+      const p = this.pending.get(m.id);
+      if (!p) return;
+      clearTimeout(p.timer);
+      this.pending.delete(m.id);
+      if (m.error) p.ko(new Error(m.error));
+      else p.ok(m.result);
+    } else if (m.type === "req") {
+      try {
+        const result = await this.broker(m.method, m.params ?? {});
+        if (!this.dead) this.worker.postMessage({ type: "res", id: m.id, result });
+      } catch (e) {
+        const error = e instanceof Error ? e.message : String(e);
+        if (!this.dead) this.worker.postMessage({ type: "res", id: m.id, error });
+      }
+    }
+  }
+
+  // ───────── THE BROKER: every request from the plugin ends up here ─────────
+  private async broker(method: string, p: Params): Promise<unknown> {
+    const need = NEED[method];
+    if (!need) throw new Error(`méthode inconnue : ${method}`);
+    if (!this.granted.includes(need)) throw new Error(`permission refusée : ${need}`);
+    const ns = `plugin:${this.manifest.id}:`;
+
+    switch (method) {
+      case "fetch": {
+        const res = await this.get(p.url, MAX_RESPONSE_CHARS);
+        const body = await res.text();
+        if (body.length > MAX_RESPONSE_CHARS) throw new Error("réponse trop volumineuse");
+        return body;
+      }
+      case "image": {
+        const res = await this.get(p.url, MAX_IMAGE_BYTES);
+        const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
+        if (!IMAGE_TYPES.includes(type)) throw new Error("ce n'est pas une image acceptée");
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (bytes.length > MAX_IMAGE_BYTES) throw new Error("image trop volumineuse");
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        return `data:${type};base64,${btoa(binary)}`;
+      }
+      case "storage.get":
+        return localStorage.getItem(`${ns}data:${String(p.key)}`);
+      case "storage.set":
+        localStorage.setItem(`${ns}data:${String(p.key)}`, String(p.value).slice(0, MAX_STORED_CHARS));
+        return true;
+      case "settings.get":
+        return loadSettings(this.manifest);
+      case "library.query":
+        return this.library(p);
+      case "player.pause":
+        return void getServices().player.pause();
+      case "player.resume":
+        return void getServices().player.resume();
+      case "player.stop":
+        return void getServices().player.stop();
+      case "player.seek": {
+        const s = Number(p.seconds);
+        if (!Number.isFinite(s) || s < 0) throw new Error("position invalide");
+        return void getServices().player.seek(s);
+      }
+      case "player.state": {
+        const { status, title, position } = getServices().player.state();
+        return { status, title, position }; // never the stream url
+      }
+      default:
+        return this.ui(method, p); // ui.set / ui.update / ui.remove
+    }
+  }
+
+  /** The only network door: https, a host from the manifest, no redirect, HTTP errors throw. */
+  private async get(rawUrl: unknown, maxBytes: number): Promise<Response> {
+    const u = new URL(String(rawUrl));
+    const hosts = this.manifest.network?.hosts ?? [];
+    if (u.protocol !== "https:" || !hosts.includes(u.hostname)) throw new Error(`hôte non autorisé : ${u.hostname}`);
+    // No redirects: an allowed host could otherwise bounce us to a forbidden one.
+    const res = await tauriFetch(u.toString(), { maxRedirections: 0 });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    // refuse before downloading when the server announces a huge body
+    if (Number(res.headers.get("content-length")) > maxBytes) throw new Error("réponse trop volumineuse");
+    return res;
+  }
+
+  private async library(p: Params) {
+    const kind = KINDS.find((k) => k === p.kind);
+    const text = typeof p.text === "string" ? p.text.slice(0, 100) : undefined;
+    const limit = typeof p.limit === "number" ? Math.min(50, Math.max(1, Math.round(p.limit))) : 20;
+    const items = await getServices().library.query({ kind, text, limit });
+    return items.slice(0, limit).map(({ id, title, kind, year }) => ({ id, title, kind, year })); // not the file path
+  }
+
+  private ui(method: string, p: Params): true {
+    const slot = p.slot;
+    if (!isSlot(slot) || !this.manifest.slots?.includes(slot)) throw new Error(`zone non autorisée : ${String(slot)}`);
+    const now = Date.now();
+    if (now - this.uiWindow.start > 1000) this.uiWindow = { start: now, calls: 0 };
+    if (++this.uiWindow.calls > MAX_UI_CALLS_PER_SECOND) throw new Error("trop de mises à jour de l'interface");
+
+    const id = this.manifest.id;
+    if (method === "ui.set") uiStore.set(id, slot, p.tree);
+    else if (method === "ui.update") uiStore.update(id, slot, String(p.id), p.patch);
+    else uiStore.remove(id, slot);
+    return true;
+  }
+}

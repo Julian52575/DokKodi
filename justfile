@@ -38,6 +38,10 @@ desktop-check:
     cd desktop && npm run lint && npm test && npm run build
     cd desktop/src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 
+# Pack every plugin of plugins/ into plugins/dist/<name>.epkg
+plugins-pack:
+    python3 scripts/pack_plugins.py
+
 #### Mobile (Expo, Android)
 
 # Start the Expo dev server

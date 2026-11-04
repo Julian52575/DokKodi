@@ -1,0 +1,25 @@
+{
+  "id": "fr.monequipe.theme-clair-contraste",
+  "name": "Clair contrasté",
+  "version": "1.0.0",
+  "author": "Équipe X",
+  "description": "Fond clair, texte à empattements, accueil sur trois colonnes.",
+  "type": "theme",
+  "permissions": [],
+  "theme": {
+    "font": "serif",
+    "scale": 1.1,
+    "homeLayout": "wide",
+    "colors": {
+      "background": "#ffffff",
+      "foreground": "#111111",
+      "card": "#f3f4f6",
+      "primary": "#0b5cad",
+      "primaryForeground": "#ffffff",
+      "muted": "#e5e7eb",
+      "mutedForeground": "#374151",
+      "border": "#6b7280",
+      "destructive": "#b00020"
+    }
+  }
+}
