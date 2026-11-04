@@ -37,6 +37,7 @@
             librsvg
             glib
             openssl
+            nspr
           ] ++ gstPlugins);
 
           # WebKitGTK loads these at runtime to play <video>; without them nothing plays.
