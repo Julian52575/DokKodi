@@ -1,12 +1,13 @@
 use axum::{
     middleware,
     http::{header, HeaderValue, Method},
-    routing::{get, post},
+    routing::{delete, get, post},
     Router,
 };
 use tokio::net::TcpListener;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
+use super::sources;
 use crate::core::pairing::service::PairingService;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -21,7 +22,7 @@ fn origin_allowed(origin: &HeaderValue) -> bool {
 fn cors() -> CorsLayer {
     CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(|o, _| origin_allowed(o)))
-        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_methods([Method::GET, Method::POST, Method::DELETE, Method::OPTIONS])
         .allow_headers([header::CONTENT_TYPE, header::RANGE])
 }
 
@@ -41,7 +42,7 @@ pub async fn start_api(port: u16) -> Result<(), BoxError> {
     Ok(())
 }
 
-/// Media files, on loopback only: the player runs on this machine, the LAN never sees them.
+/// Media sources and their files, on loopback only: the player runs on this machine, the LAN never sees them.
 /// Bound synchronously so the port is known before the frontend asks for it.
 pub fn bind_media() -> std::io::Result<std::net::TcpListener> {
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
@@ -51,13 +52,16 @@ pub fn bind_media() -> std::io::Result<std::net::TcpListener> {
 
 pub async fn start_media(listener: std::net::TcpListener) -> Result<(), BoxError> {
     let app = Router::new()
-        .route("/media", get(super::media::list))
-        .route("/media/{id}", get(super::media::serve))
+        .route("/sources", get(sources::list).post(sources::add))
+        .route("/sources/{id}", delete(sources::remove))
+        .route("/sources/{id}/media", get(sources::media))
+        .route("/sources/{id}/media/{item}", get(sources::serve))
         .layer(cors())
-        .layer(middleware::from_fn_with_state("media", super::logging::log_request));
+        .layer(middleware::from_fn_with_state("media", super::logging::log_request))
+        .with_state(sources::Sources::default());
     let listener = TcpListener::from_std(listener)?;
     let addr = listener.local_addr()?;
-    tracing::info!(server.name = "media", server.port = addr.port(), "DokKodi media server listening on http://{addr}/media");
+    tracing::info!(server.name = "media", server.port = addr.port(), "DokKodi media server listening on http://{addr}/sources");
     axum::serve(listener, app).await?;
     Ok(())
 }
