@@ -1,12 +1,14 @@
 mod plugins;
 mod api;
 mod core;
+mod webview_guard;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             use tauri::Manager;
+            webview_guard::exit_when_web_process_dies(app)?;
             api::config::load_dotenv();
             api::logging::init(&app.path().app_log_dir()?);
             let api_port = api::config::api_port();
