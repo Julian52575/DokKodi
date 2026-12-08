@@ -17,15 +17,21 @@ const media: MediaEntry[] = [
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 /** The media server's routes; `refuse` makes POST /sources fail with that code. */
-function server({ known = [] as MediaSource[], refuse = "" } = {}) {
+function server({ refuse = "" } = {}) {
+  let known: MediaSource[] = [];
   return vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.replace(BASE, "");
     if (path === "/sources" && init?.method === "POST") {
-      return refuse ? json({ error: refuse, detail: "" }, 422) : json(nas, 201);
+      if (refuse) return json({ error: refuse, detail: "" }, 422);
+      known = [nas];
+      return json(nas, 201);
     }
     if (path === "/sources") return json(known);
     if (path === "/sources/s1/media") return json(media);
-    if (path === "/sources/s1" && init?.method === "DELETE") return new Response(null, { status: 204 });
+    if (path === "/sources/s1" && init?.method === "DELETE") {
+      known = [];
+      return new Response(null, { status: 204 });
+    }
     return json({ error: "unknown_source" }, 404);
   });
 }
@@ -71,6 +77,24 @@ it("explains why a source is refused and does not keep it", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("n'est pas un serveur de médias");
   expect(screen.queryByRole("list", { name: "Sources" })).toBeNull();
   expect(localStorage.getItem("dokkodi.sources")).toBeNull();
+});
+
+it("lists a source the server already has when adding it again", async () => {
+  let added = false;
+  const base = server();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === `${BASE}/sources` && init?.method === "POST") return json({ error: "already_added" }, 409);
+      if (url === `${BASE}/sources`) return json(added ? [nas] : ((added = true), []));
+      return base(url, init);
+    }),
+  );
+  render(<VideoPlayer />);
+  await addNas();
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("déjà ajoutée");
+  expect(await screen.findByRole("button", { name: "DokKodi NAS" })).toBeInTheDocument();
 });
 
 it("adds the saved sources again at startup, and forgets a removed one", async () => {

@@ -89,10 +89,11 @@ export async function restoreSources(): Promise<{ sources: MediaSource[]; failed
   const failed: { address: string; error: SourceError }[] = [];
   for (const address of savedAddresses().filter((a) => !known.some((s) => s.address === a))) {
     try {
-      known.push(await addSource(address));
+      await addSource(address);
     } catch (e) {
       if (e instanceof SourceError && e.code !== "already_added") failed.push({ address, error: e });
     }
   }
-  return { sources: known, failed };
+  // Read back from the server: a concurrent restore (React runs effects twice in dev) may have added a source this one was refused as a duplicate.
+  return { sources: await listSources(), failed };
 }
