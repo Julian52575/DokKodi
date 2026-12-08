@@ -1,126 +1,89 @@
-<!-- Le badge reste vide jusqu'à la fusion de la première PR Scorecard (voir openssf-scorecard.yml). -->
+<!-- The badge stays empty until the first Scorecard PR is merged (see openssf-scorecard.yml). -->
 [![OpenSSF Scorecard](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FJulian52575%2FDokKodi%2Fmain%2F.readme-badges%2Fscorecard-badge.json)](.readme-badges/scorecard-results.json)
 
 # DokKodi
 
-Un dépôt, deux applications, un seul shell de développement :
+One repository, two apps, one dev shell:
 
-| Application | Dossier | Stack |
-| ----------- | ------- | ----- |
-| Desktop | [`desktop/`](desktop/) | [Tauri 2](https://tauri.app/) : frontend [React](https://react.dev/) + [Vite](https://vite.dev/) + [Tailwind](https://tailwindcss.com/) + [shadcn/ui](https://ui.shadcn.com/), backend Rust (`desktop/src-tauri/`) |
+| App | Folder | Stack |
+| --- | ------ | ----- |
+| Desktop | [`desktop/`](desktop/) | [Tauri 2](https://tauri.app/): [React](https://react.dev/) + [Vite](https://vite.dev/) + [Tailwind](https://tailwindcss.com/) + [shadcn/ui](https://ui.shadcn.com/) frontend, Rust backend (`desktop/src-tauri/`) |
 | Mobile | [`mobile/`](mobile/) | [Expo](https://expo.dev/) / [React Native](https://reactnative.dev/) + [NativeWind](https://www.nativewind.dev/), Android |
 
-```mermaid
-flowchart LR
-    subgraph SHELL["Shell de dev — flake.nix, nix/, justfile"]
-        direction LR
+## Quick start
 
-        subgraph DESKTOP["desktop/ — application Tauri 2"]
-            FRONT["src/<br/>React + Vite + Tailwind + shadcn/ui<br/>(WebView)"]
-            BACK["src-tauri/<br/>Rust<br/>fonctions tauri::command"]
-            FRONT -- "IPC Tauri : invoke()" --> BACK
-            BACK -- "JSON (serde)" --> FRONT
-        end
-
-        subgraph MOBILE["mobile/ — application Expo"]
-            APP["App.tsx, src/<br/>React Native + NativeWind"]
-            METRO["Serveur de dev Expo<br/>(Metro)"]
-            METRO -- "bundle JS<br/>HTTP + WebSocket" --> APP
-        end
-    end
-
-    DEVICE["Appareil / émulateur Android"]
-    APP -. "ADB (just mobile-android)" .-> DEVICE
-
-    subgraph GH[".github/ — GitHub Actions"]
-        CI["ci.yml, ci-sast.yml<br/>lint, tests, CodeQL"]
-        REL["release-please.yml<br/>release-to-installer.yml"]
-    end
-
-    SHELL -- "PR → ci-required" --> CI
-    DESKTOP -- "build .deb, .msi" --> REL
-    MOBILE -- "build .apk" --> REL
-```
-
-Les deux applications ne communiquent pas encore entre elles : aucun protocole
-desktop ↔ mobile n'est implémenté pour l'instant.
-
-## Démarrage rapide
-
-1. Installer [Nix](https://install.determinate.systems/) avec les flakes activés
-   (Linux ou macOS ; sous Windows, utiliser [WSL 2](https://learn.microsoft.com/windows/wsl/install),
-   voir [Prérequis](#prérequis)).
-2. Cloner le dépôt et entrer dans le shell de développement. Le premier
-   lancement télécharge tous les outils :
+1. Install [Nix](https://install.determinate.systems/) with flakes enabled
+   (Linux or macOS; on Windows use [WSL 2](https://learn.microsoft.com/windows/wsl/install),
+   see [Requirements](#requirements)).
+2. Clone the repo and enter the dev shell. The first run downloads every tool:
 
    ```bash
    nix develop
    ```
 
-3. Installer les dépendances et commencer à travailler :
+3. Install the dependencies and start working:
 
    ```bash
-   just install        # npm ci dans desktop/ et mobile/
-   just dev            # fenêtre desktop + serveur de dev Expo, ensemble
+   just install        # npm ci in desktop/ and mobile/
+   just dev            # desktop window + Expo dev server, together
    ```
 
-   `just dev` installe lui-même les dépendances manquantes : la première ligne
-   de l'étape 3 est donc facultative. Pour ne travailler que sur une
-   application : `just desktop-dev` ou `just mobile-start`.
-4. **Mobile uniquement :** le premier `nix develop` dans un terminal (étape 2)
-   installe aussi le SDK Android dans `ANDROID_HOME` (par défaut `~/Android/Sdk`)
-   et demande d'accepter les licences de Google (il fournit le lien). Cette
-   étape est ignorée si le SDK est déjà présent, ou avec `ANDROID_SDK_INSTALL=0`
-   dans `.env`. Appuyer sur `a` dans le terminal Expo pour ouvrir l'application
-   sur un émulateur ou un appareil connecté, ou lancer `just mobile-android`.
-   Le travail desktop n'a pas besoin du SDK Android.
-5. Avant d'ouvrir une pull request, lancer `just ci` et lire
-   [CONTRIBUTING.md](CONTRIBUTING.md) (signature des commits, Conventional Commits).
+   `just dev` installs missing dependencies itself, so step 3's first line is
+   optional. Work on one app only with `just desktop-dev` or `just mobile-start`.
+4. **Mobile only:** the first `nix develop` in a terminal (step 2) also installs the
+   Android SDK into `ANDROID_HOME` (default `~/Android/Sdk`) and asks you to
+   accept Google's licences (it links them). It is skipped when the SDK is already
+   there, or with `ANDROID_SDK_INSTALL=0` in `.env`. Press `a` in the Expo terminal
+   to open the app on an emulator or a connected device, or run
+   `just mobile-android`. Desktop work needs no Android SDK.
+5. Before opening a pull request, run `just ci` and read
+   [CONTRIBUTING.md](CONTRIBUTING.md) (commit signing, Conventional Commits).
 
-`just` seul liste toutes les commandes.
+`just` on its own lists every command.
 
-### Prérequis
+### Requirements
 
-- [Nix](https://install.determinate.systems/) avec les flakes activés, sous Linux ou macOS.
-- **Windows :** le flake ne fonctionne pas nativement. Au choix :
-  - **utiliser WSL 2** (recommandé) avec le dépôt dans le système de fichiers
-    Linux (`~/…`, pas `/mnt/c/…`) ; la fenêtre desktop nécessite WSLg ;
-  - **se passer du flake** et installer [Git for Windows](https://gitforwindows.org/)
-    (son bash exécute le `justfile` et les hooks git), [just](https://just.systems/man/en/packages.html),
-    [Node.js 24](https://nodejs.org/), [Rust](https://rustup.rs/) et les
-    [prérequis Tauri](https://tauri.app/start/prerequisites/). Pour Android,
-    ajouter [Android Studio](https://developer.android.com/studio) et un
-    JDK 17, avec `ANDROID_HOME` défini.
-- **Linux sans Nix :** les mêmes outils, plus les bibliothèques système Tauri
-  de votre distribution (WebKitGTK 4.1, GTK 3, libsoup 3, librsvg, OpenSSL).
+- [Nix](https://install.determinate.systems/) with flakes enabled, on Linux or macOS.
+- **Windows:** the flake does not run natively. Either
+  - **use WSL 2** (recommended) with the repo in the Linux filesystem (`~/…`,
+    not `/mnt/c/…`); the desktop window needs WSLg; or
+  - **skip the flake** and install [Git for Windows](https://gitforwindows.org/)
+    (its bash runs the `justfile` and git hooks), [just](https://just.systems/man/en/packages.html),
+    [Node.js 24](https://nodejs.org/), [Rust](https://rustup.rs/) and the
+    [Tauri prerequisites](https://tauri.app/start/prerequisites/). For
+    Android, also [Android Studio](https://developer.android.com/studio) and
+    a JDK 17, with `ANDROID_HOME` set.
+- **Linux without Nix:** the same tools, plus the Tauri system libraries for
+  your distribution (WebKitGTK 4.1, GTK 3, libsoup 3, librsvg, OpenSSL), and
+  the GStreamer plugins (base, good, bad, libav) for video playback.
 
-> **Espace disque :** le store Nix grossit sans bruit et peut atteindre
-> plusieurs dizaines de Go ; une installation desktop plus Android demande
-> environ 20 Go. Le shell avertit quand `/nix/store` dépasse 10 Gio ; vérifier
-> avec `du -sh /nix/store`, libérer avec `nix-collect-garbage -d`. Voir la page
-> [Storage optimization](https://wiki.nixos.org/wiki/Storage_optimization) du
-> wiki NixOS pour d'autres moyens de le réduire, et
+> **Disk usage:** the Nix store grows quietly and can reach tens of GB, and
+> a desktop plus Android setup needs about 20 GB. The shell warns when
+> `/nix/store` exceeds 10 GiB; check with `du -sh /nix/store`, reclaim with
+> `nix-collect-garbage -d`. See the NixOS wiki's
+> [Storage optimization](https://wiki.nixos.org/wiki/Storage_optimization)
+> for more ways to shrink it, and
 > [docs/troubleshooting/nix/disk-space.md](docs/troubleshooting/nix/disk-space.md)
-> pour WSL.
+> for WSL.
 
-Facultatif : [direnv](https://direnv.net/) + [nix-direnv](https://github.com/nix-community/nix-direnv)
-et `direnv allow` chargent le shell automatiquement à chaque `cd`.
+Optional: [direnv](https://direnv.net/) + [nix-direnv](https://github.com/nix-community/nix-direnv)
+and `direnv allow` load the shell automatically on `cd`.
 
-### Ce que fait le shell
+### What the shell does
 
-`nix develop` exécute les étapes ci-dessous à chaque entrée. Sans Nix, lancer
-une fois la commande de chaque étape depuis la racine du dépôt.
+`nix develop` does the steps below on every entry. Without Nix, run the
+command under each step once from the repo root instead.
 
-1. **Met les outils épinglés dans le `PATH`** : `just`, `node`/`npm`, `cargo`,
-   `rustc`, `clippy`, `rustfmt`, un JDK 17, `sdkmanager`, `jq`, `openssl`,
-   `curl`, `actionlint`, `shellcheck`, `check-jsonschema`, `zizmor` et
-   `pin-github-action`, plus les bibliothèques système Tauri sous Linux (voir
-   `flake.nix` et `nix/tools.nix`).
+1. **Puts the pinned tools on `PATH`**: `just`, `node`/`npm`, `cargo`,
+   `rustc`, `clippy`, `rustfmt`, a JDK 17, `sdkmanager`, `jq`, `openssl`,
+   `curl`, `actionlint`, `shellcheck`, `check-jsonschema`, `zizmor` and
+   `pin-github-action`, plus the Tauri system libraries on Linux (see
+   `flake.nix` and `nix/tools.nix`).
 
-2. **Crée `.env`** à partir de `.env.example`, ajoute à un `.env` existant les
-   variables nouvelles dans `.env.example`, et remplace une fois pour toutes
-   chaque valeur `change-me-*` par un secret aléatoire. `just` charge `.env`
-   lui-même (`set dotenv-load`).
+2. **Creates `.env`** from `.env.example`, adds variables that are new in
+   `.env.example` to an existing `.env`, and replaces every `change-me-*`
+   value with a random secret, once. `just` loads `.env` itself
+   (`set dotenv-load`).
 
    ```bash
    [ -e .env ] || cp .env.example .env
@@ -132,156 +95,150 @@ une fois la commande de chaque étape depuis la racine du dépôt.
    done
    ```
 
-3. **Localise le SDK Android** : `ANDROID_HOME` (sinon `~/Android/Sdk`) est
-   exporté et son `platform-tools` ajouté au `PATH`. S'il n'y a pas de SDK et
-   que le shell est interactif, il affiche le lien vers les
-   [conditions de licence de Google](https://developer.android.com/studio/terms)
-   et demande une seule fois si vous les acceptez ; sur `y`, il accepte les
-   licences et installe `platform-tools`, et Gradle récupère le reste au
-   premier build. Les entrées non interactives (CI, scripts) n'installent jamais rien.
+3. **Locates the Android SDK**: `ANDROID_HOME` (else `~/Android/Sdk`) is
+   exported and its `platform-tools` added to `PATH`. When there is no SDK
+   and the shell is interactive, it links to
+   [Google's licence terms](https://developer.android.com/studio/terms) and
+   asks once whether you accept; on `y` it accepts the licences and installs
+   `platform-tools`, and Gradle fetches the rest on the first build.
+   Non-interactive entries (CI, scripts) never install.
 
    ```bash
    yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
    sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools"
    ```
 
-4. **Active les hooks git** de `.githooks/` (Conventional Commit, commits
-   signés et signed-off — voir [CONTRIBUTING.md](CONTRIBUTING.md)) :
+4. **Enables the git hooks** in `.githooks/` (Conventional Commit, signed
+   and signed-off commits — see [CONTRIBUTING.md](CONTRIBUTING.md)):
 
    ```bash
    git config --local core.hooksPath .githooks
    ```
 
-### Commandes just
+### Just commands
 
-| commande | rôle |
-| -------- | ---- |
-| `just install` | `npm ci` dans `desktop/` et `mobile/` |
-| `just dev` | lance l'application desktop et le serveur de dev Expo ensemble (installe d'abord les `node_modules` manquants) |
-| `just desktop-dev` | lance l'application desktop avec rechargement à chaud (`tauri dev`) |
-| `just desktop-build` | construit les installeurs desktop dans `desktop/src-tauri/target/release/bundle` |
-| `just desktop-check` | vérifie les types et construit le frontend ; `cargo fmt --check`, `clippy`, `cargo test` |
-| `just mobile-start` | démarre le serveur de dev Expo |
-| `just mobile-android` | construit et lance sur un appareil connecté ou un émulateur |
-| `just mobile-prebuild` | génère le projet natif dans `mobile/android` (ignoré par git) |
-| `just mobile-apk` | construit un APK release avec Gradle |
-| `just mobile-check` | eslint, prettier et `tsc` sur l'application mobile |
-| `just ci` | tout ce qui précède plus `lint-workflows` |
-| `just lint-workflows` | actionlint + zizmor + vérification de schéma, comme la CI |
+| command | purpose |
+| ------- | ------- |
+| `just install` | `npm ci` in `desktop/` and `mobile/` |
+| `just dev` | run the desktop app and the Expo dev server together (installs missing `node_modules` first) |
+| `just desktop-dev` | run the desktop app with hot reload (`tauri dev`) |
+| `just desktop-build` | build the desktop installers into `desktop/src-tauri/target/release/bundle` |
+| `just desktop-check` | type-check and build the frontend; `cargo fmt --check`, `clippy`, `cargo test` |
+| `just mobile-start` | start the Expo dev server |
+| `just mobile-android` | build and run on a connected device or emulator |
+| `just mobile-prebuild` | generate the native project in `mobile/android` (git-ignored) |
+| `just mobile-apk` | build a release APK with Gradle |
+| `just mobile-check` | eslint, prettier and `tsc` on the mobile app |
+| `just ci` | everything above plus `lint-workflows` |
+| `just lint-workflows` | actionlint + zizmor + schema check, as CI does |
 
-## Gouvernance
+## Governance
 
-Les règles (issue → branche → PR, Conventional Commits, checks obligatoires)
-sont dans **[CONTRIBUTING.md](CONTRIBUTING.md)**. Elles sont imposées par des
-réglages du dépôt qu'un script applique, avec un [`gh`](https://cli.github.com/) authentifié :
+The rules (issue → branch → PR, Conventional Commits, required checks) are in
+**[CONTRIBUTING.md](CONTRIBUTING.md)**. They are enforced by repository
+settings that one script applies, using an authenticated [`gh`](https://cli.github.com/):
 
 ```bash
 scripts/apply-governance.sh [owner/name]
 ```
 
-Il peut être relancé sans risque, et configure :
+It is safe to re-run, and sets:
 
-- **Ruleset de branche** depuis `.github/rulesets/main.json` : PR avec 1
-  approbation (des code owners si un `CODEOWNERS` existe), fils de discussion
-  résolus, l'unique check obligatoire `ci-required` sur une branche à jour,
-  historique linéaire, ni force-push ni suppression, aucun contournement. Il
-  peut aussi être importé à la main : *Settings → Rules → Rulesets → Import*.
-  Voir [About rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets).
-- **Fusions :** squash uniquement, titre de la PR comme commit, branches
-  supprimées automatiquement, auto-merge autorisé.
-- **Actions :** `GITHUB_TOKEN` par défaut en lecture seule.
-- **Sécurité** (au mieux, selon votre offre) : alertes et correctifs
-  Dependabot, secret scanning + push protection, signalement privé de
-  vulnérabilités.
-- Les labels d'issue utilisés par les formulaires d'issue.
+- **Branch ruleset** from `.github/rulesets/main.json`: PR with 1 approval
+  (code owners when a `CODEOWNERS` exists), resolved threads, the single
+  required check `ci-required` on an up-to-date branch, linear history, no force-push or deletion, no bypass. It can also be
+  imported by hand: *Settings → Rules → Rulesets → Import*.
+  See [About rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets).
+- **Merges:** squash only, PR title as the commit, branches auto-deleted,
+  auto-merge allowed.
+- **Actions:** read-only default `GITHUB_TOKEN`.
+- **Security** (best-effort, depends on your plan): Dependabot alerts and
+  fixes, secret scanning + push protection, private vulnerability reporting.
+- The issue labels used by the issue forms.
 
-Pour aussi *imposer* les commits signés sur GitHub, ajouter
-`{ "type": "required_signatures" }` aux `rules` du ruleset et relancer.
+To also *enforce* signed commits on GitHub, add `{ "type": "required_signatures" }`
+to the ruleset's `rules` and re-run.
 
-## CI et automatisation
+## CI and automation
 
-Tous les workflows suivent le même durcissement : actions épinglées à un SHA
-de commit (commentaire `# vX.Y.Z`, maintenu avec `pin-github-action`),
-`permissions:` minimales, `timeout-minutes`, `step-security/harden-runner`,
-`persist-credentials: false`, et aucun `${{ … }}` dans `run:`. Contexte :
-[le guide de durcissement de sécurité de GitHub](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions).
+All workflows follow the same hardening: actions pinned to a commit SHA
+(`# vX.Y.Z` comment, maintained with `pin-github-action`), least-privilege
+`permissions:`, `timeout-minutes`, `step-security/harden-runner`,
+`persist-credentials: false`, and no `${{ … }}` inside `run:`. Background:
+[GitHub's security hardening guide](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions).
 
-| Workflow | Rôle |
+| Workflow | Does |
 | -------- | ---- |
-| `ci.yml` | sur une PR, seuls les jobs dont les fichiers ont changé tournent (voir [CONTRIBUTING.md](CONTRIBUTING.md)) ; évaluation du flake, lint + vérification des types + build de chaque application, `cargo fmt`/`clippy`/`test` sur le crate Tauri, actionlint, zizmor, audit des dépendances par [osv-scanner](https://google.github.io/osv-scanner/) (lockfiles npm et Cargo) ; le tout conditionné par l'unique job `ci-required` |
-| `ci-sast.yml` | [CodeQL](https://codeql.github.com/docs/) toujours, [SonarQube Cloud](https://docs.sonarsource.com/sonarqube-cloud/) quand son token est défini ; voir [`.sast/README.md`](.sast/README.md) |
-| `check-contributing-rules.yml` | un job indicatif par règle de CONTRIBUTING.md : titre de PR en Conventional Commit (`conventional-title`), description de PR présente (`pr-body`), doc mise à jour quand le code change (`docs-updated`), liens valides dans les fichiers Markdown modifiés (`docs-links`) |
-| `openssf-scorecard.yml` | [OpenSSF Scorecard](https://scorecard.dev/) hebdomadaire ; les résultats vont sur la branche `openssf-update` et dans une issue avec un lien de PR en un clic. Le badge du README lit le résultat fusionné depuis `main`. |
-| `release-please.yml` | garde ouverte une Release PR [release-please](https://github.com/googleapis/release-please) ; la fusionner crée le tag et publie la release |
-| `release-to-installer.yml` | à la release : construit `DokKodi-Desktop-linux-amd64.deb`, `DokKodi-Desktop-windows-x64.msi` et `DokKodi-Remote-android-universal.apk` et les attache à la release qui l'a déclenché |
-| `make-pr-draft.yml` | optionnel (variable `MAKE_PR_DRAFT=true`) : les nouvelles PR démarrent en brouillon |
-| `notify-discord-review-requested.yml` | optionnel (secret `DISCORD_WEBHOOK_URL`) : publie les demandes de review dans un salon Discord |
+| `ci.yml` | on a PR, only the jobs whose files changed run (see [CONTRIBUTING.md](CONTRIBUTING.md)); flake evaluation, lint + type-check + build of each app, `cargo fmt`/`clippy`/`test` on the Tauri crate, actionlint, zizmor, [osv-scanner](https://google.github.io/osv-scanner/) dependency audit (npm and Cargo lockfiles); all gated by the single `ci-required` job |
+| `ci-sast.yml` | [CodeQL](https://codeql.github.com/docs/) always, [SonarQube Cloud](https://docs.sonarsource.com/sonarqube-cloud/) when its token is set; see [`.sast/README.md`](.sast/README.md) |
+| `check-conventional-commit-pr-title.yml` | PR title is a Conventional Commit (advisory, not required) |
+| `openssf-scorecard.yml` | weekly [OpenSSF Scorecard](https://scorecard.dev/); results go to the `openssf-update` branch and an issue with a one-click PR link. The README badge reads the merged result from `main`. |
+| `release-please.yml` | keeps a [release-please](https://github.com/googleapis/release-please) Release PR open; merging it tags and publishes the release |
+| `release-to-installer.yml` | on release: builds `DokKodi-Desktop-linux-amd64.deb`, `DokKodi-Desktop-windows-x64.msi` and `DokKodi-Remote-android-universal.apk` and attaches them to the release that triggered it |
+| `make-pr-draft.yml` | opt-in (`MAKE_PR_DRAFT=true` variable): new PRs start as drafts |
+| `notify-discord-review-requested.yml` | opt-in (`DISCORD_WEBHOOK_URL` secret): posts review requests to a Discord channel |
 
-### Secrets et variables Actions
+### Actions secrets and variables
 
-| Nom | Type | Utilisé par |
-| --- | ---- | ----------- |
-| `RELEASE_PLEASE_GITHUB_TOKEN` | secret, **obligatoire** | `release-please.yml` : PAT fine-grained ou token de GitHub App avec *Contents* et *Pull requests* en lecture/écriture. Le token intégré n'est volontairement pas utilisé : les releases qu'il crée ne déclenchent pas `release-to-installer.yml`. |
-| `SONARQUBE_TOKEN` | secret | le job SonarQube ; ignoré s'il n'est pas défini |
-| `SAST_REPORT_TOKEN` | secret | commit des rapports SAST sur `main` ; nécessite un contournement du ruleset |
-| `DISCORD_WEBHOOK_URL` | secret | notifications de review sur Discord |
-| `MAKE_PR_DRAFT` | variable | `true` crée les nouvelles PR en brouillon |
+| Name | Kind | Needed for |
+| ---- | ---- | ---------- |
+| `RELEASE_PLEASE_GITHUB_TOKEN` | secret, **required** | `release-please.yml`: fine-grained PAT or GitHub App token with *Contents* and *Pull requests* read/write. The built-in token is not used on purpose: releases it creates do not trigger `release-to-installer.yml`. |
+| `SONARQUBE_TOKEN` | secret | the SonarQube job; skipped when unset |
+| `SAST_REPORT_TOKEN` | secret | committing SAST reports to `main`; needs a ruleset bypass |
+| `DISCORD_WEBHOOK_URL` | secret | Discord review notifications |
+| `MAKE_PR_DRAFT` | variable | `true` makes new PRs drafts |
 
-`.github/actions/setup-devshell` installe Nix et met le store en cache dans le
-cache de GitHub Actions (aucun compte nécessaire).
+`.github/actions/setup-devshell` installs Nix and caches the store in the
+GitHub Actions cache (no account needed).
 
-## Arborescence
+## Layout
 
 ```
-desktop/                               application Tauri : src/ (React), src-tauri/ (Rust)
-mobile/                                application Expo : App.tsx, src/ (React Native + NativeWind)
-plugins/                               sources des plugins (manifest.json + main.js) et epikodi.d.ts (types) ; `just plugin-new`, `just plugins-check`, `just plugins-pack`
-flake.nix, flake.lock, nix/            shell de dev ; un fichier par outil épinglé
-justfile                               commandes du projet
-.env.example                           modèle pour .env
-.githooks/                             vérifications commit-msg
-.github/workflows/, .github/actions/   workflows de CI, de release et d'audit
-.github/rulesets/main.json             ruleset de branche
+desktop/                               Tauri app: src/ (React), src-tauri/ (Rust); see desktop/README.md
+mobile/                                Expo app: App.tsx, src/ (React Native + NativeWind)
+plugins/                               plugin sources (manifest.json + main.js); `just plugins-pack` builds plugins/dist/*.epkg
+flake.nix, flake.lock, nix/            dev shell; one file per pinned tool
+justfile                               project commands
+.env.example                           template for .env
+.githooks/                             commit-msg checks
+.github/workflows/, .github/actions/   CI, release and audit workflows
+.github/rulesets/main.json             branch ruleset
 .github/ISSUE_TEMPLATE/, PULL_REQUEST_TEMPLATE.md
-.sast/                                 configuration SAST et scripts de rapport
-scripts/apply-governance.sh            applique les réglages du dépôt
-scripts/new_plugin.py                  crée un plugin à partir d'un modèle
-scripts/pack_plugins.py                compresse chaque plugins/<nom>/ en .epkg (+ SHA256SUMS)
+.sast/                                 SAST config and report scripts
+scripts/apply-governance.sh            applies the repository settings
+scripts/pack_plugins.py                zips each plugins/<name>/ into an .epkg
 release-please-config.json, .release-please-manifest.json
-docs/desktop/                          serveurs HTTP de l'app desktop : API d'appairage et serveur de médias
-docs/plugins/                          guide du développeur de plugins et modèle de sécurité
-docs/adr/                              décisions d'architecture
-docs/troubleshooting/                  journal des incidents, un sous-dossier par domaine
+docs/desktop/                          desktop HTTP servers: pairing API and media server
+docs/plugins/                          plugin developer guide and security model
+docs/troubleshooting/                  incident log, one subfolder per area
 CONTRIBUTING.md, AGENTS.md
 ```
 
-## Travailler sur les applications
+## Working on the apps
 
-- **Outils :** chaque outil du shell de dev est épinglé dans son propre
-  `nix/<tool>.nix` (listé dans `nix/tools.nix`) à sa dernière release
-  **précompilée**, donc `nix develop` ne fait que télécharger. Chaque fichier
-  indique comment le mettre à jour. Seules les bibliothèques Linux de Tauri
-  viennent de nixpkgs, faute de binaire fourni en amont.
-- **Plugins :** chacun tourne dans son propre Web Worker, derrière un broker de
-  permissions ; voir [docs/plugins](docs/plugins/README.md). Pour les essayer :
-  `just plugins-pack`, puis *Parcourir un catalogue…* dans l'app et choisir le
-  dossier `plugins/dist/`.
-- **Commandes desktop :** les fonctions Rust marquées `#[tauri::command]` dans
-  `desktop/src-tauri/src/lib.rs` (commandes des plugins dans `plugins.rs`) sont appelées depuis React avec `invoke`. Voir
-  [calling Rust](https://tauri.app/develop/calling-rust/).
-- **Mobile :** le projet natif `mobile/android` est généré par `expo prebuild`
-  et jamais commité ; l'application se configure dans `mobile/app.json`.
-- **Installeurs de release :** le workflow de release livre l'application
-  desktop en `.deb` et `.msi`, et l'application mobile en `.apk` (une
-  application Android n'a pas de `.deb`/`.msi`). L'APK est signé avec le
-  keystore de debug d'Expo, suffisant pour l'installation manuelle ; ajouter
-  un keystore de release avant de publier sur le Play Store.
+- **Tools:** every dev-shell tool is pinned in its own `nix/<tool>.nix`
+  (listed in `nix/tools.nix`) to its latest **prebuilt** release, so
+  `nix develop` only downloads. Each file says how to bump it. Only the
+  Linux libraries come from nixpkgs (Tauri's, GStreamer for video, Mesa on
+  WSL), as upstream ships no binary.
+- **Plugins:** each one runs in its own Web Worker behind a permission broker;
+  see [docs/plugins](docs/plugins/README.md). Try them with `just plugins-pack`, then
+  *Parcourir un catalogue…* in the app and pick the `plugins/dist/` folder.
+- **Desktop app:** how its parts fit together (UI, plugins, media server,
+  pairing API), its `desktop/.env` and its logs are in
+  [desktop/README.md](desktop/README.md).
+- **Mobile:** the native `mobile/android` project is generated by
+  `expo prebuild` and never committed; configure the app in `mobile/app.json`.
+- **Release installers:** the release workflow ships the desktop app as `.deb`
+  and `.msi`, and the mobile app as an `.apk` (an Android app has no
+  `.deb`/`.msi`). The APK is signed with Expo's debug keystore, fine for
+  sideloading; add a release keystore before publishing on the Play Store.
 
-## Utilisation de l'IA
+## AI usage disclosure
 
-Certaines parties de ce dépôt ont été rédigées avec Claude Code. Chaque
-modification assistée par IA est relue et testée par un humain, et porte un
-trailer `Co-Authored-By:` nommant l'assistant.
+Parts of this repository were drafted with Claude Code. Every AI-assisted
+change is reviewed and tested by a human, and carries a `Co-Authored-By:`
+trailer naming the assistant.
 
 ---
 
