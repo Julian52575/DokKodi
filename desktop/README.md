@@ -1,94 +1,97 @@
 # DokKodi desktop
 
-The desktop media center: a [Tauri 2](https://tauri.app/) app with a React
-interface (`src/`) and a Rust core (`src-tauri/`). From the repo root, in the
-Nix shell:
+Le media center desktop : une application [Tauri 2](https://tauri.app/) avec
+une interface React (`src/`) et un cœur Rust (`src-tauri/`). Depuis la racine
+du dépôt, dans le shell Nix :
 
 ```bash
-just desktop-dev     # run with hot reload
-just desktop-build   # build the installers
-just desktop-check   # lint, type-check, cargo fmt/clippy/test
+just desktop-dev     # lancer avec rechargement à chaud
+just desktop-build   # construire les installateurs
+just desktop-check   # lint, vérification des types, cargo fmt/clippy/test
 ```
 
-## How it fits together
+## Vue d'ensemble
 
 ```mermaid
 flowchart TB
-    subgraph page["Web page: src/ (runs in a WebKit child process)"]
-        ui["React UI"]
-        workers["Plugins<br/>one Web Worker each"]
-        video["&lt;video&gt; player"]
+    subgraph page["Page web : src/ (dans un processus enfant WebKit)"]
+        ui["Interface React"]
+        workers["Plugins<br/>un Web Worker chacun"]
+        video["Lecteur &lt;video&gt;"]
     end
 
-    subgraph core["Rust core: src-tauri/"]
-        cmds["Tauri commands<br/>and HTTP plugin"]
-        media["Media server<br/>127.0.0.1, random port"]
-        api["Pairing API<br/>0.0.0.0:4242"]
+    subgraph core["Cœur Rust : src-tauri/"]
+        cmds["Commandes Tauri<br/>et plugin HTTP"]
+        media["Serveur de médias<br/>127.0.0.1, port aléatoire"]
+        api["API d'appairage<br/>0.0.0.0:4242"]
     end
 
-    nas[("NAS<br/>DLNA media server")]
-    web(["Websites the<br/>plugins declared"])
-    phone(["Mobile app"])
+    nas[("NAS<br/>serveur de médias DLNA")]
+    web(["Sites déclarés<br/>par les plugins"])
+    phone(["App mobile"])
 
-    workers -- "requests, checked<br/>by the broker" --> ui
+    workers -- "requêtes, vérifiées<br/>par le broker" --> ui
     ui -- "invoke()" --> cmds
     video -- "HTTP + Range" --> media
     cmds -- "https" --> web
-    media -- "UPnP Browse,<br/>HTTP + Range" --> nas
-    phone -- "LAN" --> api
+    media -- "Browse UPnP,<br/>HTTP + Range" --> nas
+    phone -- "réseau local" --> api
 ```
 
-| Part | Where | What it does |
-| ---- | ----- | ------------ |
-| **React UI** | `src/App.tsx`, `src/plugins/`, `src/components/` | Home screen, sources, plugin manager, pairing QR code. |
-| **Plugins** | `src/plugins/` (broker), `src-tauri/src/plugins/` (store) | Third-party JavaScript, each in its own Web Worker, acting only through the broker's permission checks. See [docs/plugins](../docs/plugins/README.md). |
-| **Video player** | `src/player/` | The *Vidéos* section: the user adds a NAS address, sees whether it is accepted or why not, picks a media from its catalog and plays it in a `<video>` fed by the media server. Addresses are kept in `localStorage` and added again at startup. |
-| **Player service** | `src/plugins/services.ts` | `PlayerService` interface the plugins use. Still an in-memory stand-in, not yet wired to the video player. |
-| **Tauri commands** | `src-tauri/src/plugins.rs`, `src-tauri/src/api/config.rs` | Rust functions the UI calls with `invoke` ([how](https://tauri.app/develop/calling-rust/)). |
-| **Media server** | `src-tauri/src/api/sources/` | Checks the media sources the user adds (DLNA/UPnP servers, such as a NAS), browses their catalog and proxies their files with Range support. Loopback only. The webview plays from it because WebKitGTK cannot play `asset://` URLs. |
-| **Pairing API** | `src-tauri/src/api/`, `src-tauri/src/core/pairing/` | Lets the mobile app find and pair with the desktop through a QR code. Open to the LAN, without a token. |
-| **Crash guard** | `src-tauri/src/webview_guard.rs` | Quits the app at once if the web page process dies, instead of leaving a blank window. Linux only for now. |
+| Partie | Où | Rôle |
+| ------ | -- | ---- |
+| **Interface React** | `src/App.tsx`, `src/plugins/`, `src/components/` | Écran d'accueil, sources, gestionnaire de plugins, QR code d'appairage. |
+| **Plugins** | `src/plugins/` (broker), `src-tauri/src/plugins/` (store) | JavaScript tiers, chacun dans son propre Web Worker, qui n'agit qu'à travers les contrôles de permissions du broker. Voir [docs/plugins](../docs/plugins/README.md). |
+| **Lecteur vidéo** | `src/player/` | La section *Vidéos* : l'utilisateur ajoute l'adresse d'un NAS, voit si elle est acceptée ou pourquoi elle est refusée, choisit un média dans son catalogue et le lit dans un `<video>` alimenté par le serveur de médias. Les adresses sont gardées dans `localStorage` et rajoutées au démarrage. |
+| **Service de lecture** | `src/plugins/services.ts` | Interface `PlayerService` utilisée par les plugins. Encore une version en mémoire, pas reliée au lecteur vidéo. |
+| **Commandes Tauri** | `src-tauri/src/plugins.rs`, `src-tauri/src/api/config.rs` | Fonctions Rust que l'interface appelle avec `invoke` ([comment](https://tauri.app/develop/calling-rust/)). |
+| **Serveur de médias** | `src-tauri/src/api/sources/` | Vérifie les sources de médias ajoutées par l'utilisateur (serveurs DLNA/UPnP, comme un NAS), parcourt leur catalogue et relaie leurs fichiers avec prise en charge de `Range`. En loopback uniquement. La webview lit depuis lui car WebKitGTK ne lit pas les URL `asset://`. |
+| **API d'appairage** | `src-tauri/src/api/`, `src-tauri/src/core/pairing/` | Permet à l'app mobile de trouver le desktop et de s'y appairer par QR code. Ouverte au réseau local, sans jeton. |
+| **Garde-fou** | `src-tauri/src/webview_guard.rs` | Quitte l'app aussitôt si le processus de la page web meurt, au lieu de laisser une fenêtre blanche. Linux uniquement pour l'instant. |
 
-The servers only deliver bytes: reading MKV or WebM and decoding them happens in
-the webview, through GStreamer on Linux.
+Les serveurs ne font que livrer des octets : la lecture du MKV ou du WebM et
+leur décodage se font dans la webview, via GStreamer sous Linux.
 
-## Configuration: `desktop/.env`
+## Configuration : `desktop/.env`
 
-Copy `.env.example` to `.env`. It is read by dev builds only; built apps use
-the defaults.
+Copier `.env.example` vers `.env`. Il n'est lu que par les builds de dev ; les
+apps construites utilisent les valeurs par défaut.
 
-| Variable | Default | Purpose |
-| -------- | ------- | ------- |
-| `DOKKODI_API_PORT` | `4242` | Port of the pairing API. |
-| `DOKKODI_CORE_DUMP_LIMIT` | `1` (no dump) | Core dump size; set `unlimited` to debug a crash. |
+| Variable | Défaut | Rôle |
+| -------- | ------ | ---- |
+| `DOKKODI_API_PORT` | `4242` | Port de l'API d'appairage. |
+| `DOKKODI_CORE_DUMP_LIMIT` | `1` (pas de dump) | Taille des core dumps ; mettre `unlimited` pour déboguer un crash. |
 
 ## Logs
 
-- **Terminal:** only the two startup lines, with the ports:
+- **Terminal** : seulement les deux lignes de démarrage, avec les ports :
 
   ```
   DokKodi media server listening on http://127.0.0.1:41094/sources
   DokKodi API listening on 0.0.0.0:4242
   ```
 
-- **Log folder** (`~/.local/share/com.antoine.desktop/logs/` on Linux):
-  `http.log`, one JSON line per request with OpenTelemetry field names
-  (`http.request.method`, `url.path`, `http.response.status_code`, …), plus
-  server errors. 5 files of 10 MB at most; the oldest is overwritten.
-  `RUST_LOG=debug` makes it more verbose.
+- **Dossier de logs** (`~/.local/share/com.antoine.desktop/logs/` sous
+  Linux) : `http.log`, une ligne JSON par requête avec les noms de champs
+  OpenTelemetry (`http.request.method`, `url.path`,
+  `http.response.status_code`, …), plus les erreurs des serveurs. 5 fichiers de
+  10 Mo au plus ; le plus ancien est écrasé. `RUST_LOG=debug` rend les logs
+  plus détaillés.
 
-The media server's routes, error codes and a `curl` walkthrough are in
-[docs/desktop/http-api.md](../docs/desktop/http-api.md), next to the pairing API.
+Les routes du serveur de médias, ses codes d'erreur et un exemple `curl` sont
+dans [docs/desktop/http-api.md](../docs/desktop/http-api.md), avec l'API
+d'appairage.
 
-## Good to know
+## Bon à savoir
 
-- **WSL:** `nix develop` makes the webview render with Mesa on the CPU, as WSL
-  has no GPU device; see
+- **WSL** : `nix develop` fait rendre la webview par Mesa sur le CPU, car WSL
+  n'a pas de périphérique GPU ; voir
   [wsl-egl.md](../docs/troubleshooting/desktop/wsl-egl.md).
-- **Video on Linux** needs the GStreamer plugins (base, good, bad, libav).
-  The Nix shell provides them; without them, `<video>` plays nothing.
-- **Dev NAS:** `just nas-up` starts a DLNA server on `http://127.0.0.1:8200`,
-  the address the player suggests; see [nas/README.md](../nas/README.md).
-- **Editor:** [VS Code](https://code.visualstudio.com/) +
+- **Vidéo sous Linux** : il faut les plugins GStreamer (base, good, bad,
+  libav). Le shell Nix les fournit ; sans eux, `<video>` ne lit rien.
+- **NAS de dev** : `just nas-up` lance un serveur DLNA sur
+  `http://127.0.0.1:8200`, l'adresse que propose le lecteur ; voir
+  [nas/README.md](../nas/README.md).
+- **Éditeur** : [VS Code](https://code.visualstudio.com/) +
   [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) +
   [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer).
