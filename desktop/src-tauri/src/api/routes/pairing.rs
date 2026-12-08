@@ -27,7 +27,7 @@ pub async fn create_session(
         r#type: "epikodi_pairing".into(),
         version: 1,
         host,
-        port: 4242,
+        port: crate::api::config::api_port(),
         token,
     })
 }
