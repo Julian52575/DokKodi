@@ -124,16 +124,18 @@ prochaine version et le changelog ; la fusionner crée le tag de la release, et
 
 ### Documentation
 
-#### Mise a jour
+#### Mise à jour
 
-Avant de merge chaque PR, le contributeur se doit de mettre a jour la documentation afin qu'elle reflete le code.
+Avant de merge chaque PR, le contributeur se doit de mettre à jour la documentation afin qu'elle reflète le code.
 
 #### Langue
 
 Toute la documentation est rédigée en **français**, la langue de l'équipe :
 les fichiers Markdown du dépôt (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`,
 `docs/`, …) et le modèle de PR. Le code, les messages de
-commit et les titres de PR restent en anglais.
+commit et les titres de PR restent en anglais. Les nouveaux commentaires
+dans le code sont en français ; les commentaires existants en anglais restent
+tels quels.
 
 ## Dépannage
 

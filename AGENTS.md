@@ -53,11 +53,13 @@ modification ; ils font foi. Les règles strictes :
 - **Les secrets** ne vont jamais dans git. Les nouvelles variables vont dans
   `.env.example` avec une valeur factice sûre ; les valeurs `change-me-*` sont
   générées par le shell.
-- **Les commentaires** restent courts et expliquent pourquoi, pas quoi.
+- **Les commentaires** restent courts et expliquent pourquoi, pas quoi. Les
+  nouveaux commentaires sont en français ; les commentaires existants en
+  anglais restent tels quels.
 - Consigner les incidents et leurs correctifs sous
   `docs/troubleshooting/<area>/` (voir CONTRIBUTING.md).
 - **La documentation est en français** : tous les fichiers Markdown et le
-  modèle de PR. Le code, les commentaires, les commits et les titres de PR
+  modèle de PR. Le code, les commits et les titres de PR
   restent en anglais.
 - Les commits assistés par IA portent un trailer `Co-Authored-By:` nommant
   l'assistant.
