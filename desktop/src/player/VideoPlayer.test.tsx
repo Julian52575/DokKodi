@@ -37,7 +37,9 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 async function addNas(user = userEvent.setup()) {
-  await user.type(await screen.findByLabelText("Adresse du serveur de médias"), "10.0.0.2:8200");
+  const input = await screen.findByLabelText("Adresse du serveur de médias");
+  await user.clear(input);
+  await user.type(input, "10.0.0.2:8200");
   await user.click(screen.getByRole("button", { name: "Ajouter la source" }));
   return user;
 }
@@ -53,6 +55,12 @@ it("adds a NAS, confirms it, lists its media and plays one", async () => {
 
   expect(container.querySelector("video")!.getAttribute("src")).toBe(`${BASE}/sources/s1/media/64%242`);
   expect(JSON.parse(localStorage.getItem("dokkodi.sources")!)).toEqual(["10.0.0.2:8200"]);
+});
+
+it("suggests the local dev NAS", async () => {
+  vi.stubGlobal("fetch", server());
+  render(<VideoPlayer />);
+  expect(await screen.findByLabelText("Adresse du serveur de médias")).toHaveValue("http://127.0.0.1:8200");
 });
 
 it("explains why a source is refused and does not keep it", async () => {
