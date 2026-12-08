@@ -1,0 +1,25 @@
+{
+  "id": "fr.monequipe.theme-salon-sombre",
+  "name": "Salon sombre",
+  "version": "1.0.0",
+  "author": "Équipe X",
+  "description": "Fond sombre, gros texte arrondi, accueil en liste. Pensé pour la télé à 3 mètres.",
+  "type": "theme",
+  "permissions": [],
+  "theme": {
+    "font": "rounded",
+    "scale": 1.25,
+    "homeLayout": "list",
+    "colors": {
+      "background": "#0b1220",
+      "foreground": "#f5f7fa",
+      "card": "#141c2e",
+      "primary": "#5eead4",
+      "primaryForeground": "#04201c",
+      "muted": "#1e293b",
+      "mutedForeground": "#c0cad8",
+      "border": "#3b4a63",
+      "destructive": "#ff8a80"
+    }
+  }
+}
