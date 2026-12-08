@@ -1,32 +1,33 @@
-# Disk fills up: WSL crashes with little free space
+# Disque plein : WSL plante avec peu d'espace libre
 
-**Error:** WSL crashes or freezes while building; the Windows drive has only a
-few GB free even though `df` inside WSL reports hundreds of GB.
+**Erreur :** WSL plante ou se fige pendant un build ; le disque Windows n'a plus
+que quelques Go libres alors que `df` dans WSL indique des centaines de Go.
 
-**Occurrences:** 2026-10-26 (WSL2, Ubuntu 24.04).
+**Occurrences :** 2026-10-26 (WSL2, Ubuntu 24.04).
 
-**Cause:** WSL's virtual disk (`ext4.vhdx`) only grows, so the Windows drive
-fills up while `df` in WSL still shows the virtual 1 TB. The project adds
-about 10 GB for desktop work and about 20 GB with the Android build:
+**Cause :** le disque virtuel de WSL (`ext4.vhdx`) ne fait que grossir : le
+disque Windows se remplit alors que `df` dans WSL affiche toujours le 1 To
+virtuel. Le projet ajoute environ 10 Go pour le travail desktop et environ
+20 Go avec le build Android :
 
-| Item | Size |
-| ---- | ---- |
-| `desktop/src-tauri/target` (debug build, `line-tables-only`) | ~1.7 GB |
-| `desktop/node_modules`, `mobile/node_modules` | ~0.75 GB |
-| Nix tools (Rust, JDK, Node, WebKit/GTK libraries) | ~4 GB |
-| Android SDK, Gradle caches, NDK, `mobile/android` | 6–9 GB |
-| Android emulator and system image | 3–5 GB |
+| Élément | Taille |
+| ------- | ------ |
+| `desktop/src-tauri/target` (build debug, `line-tables-only`) | ~1,7 Go |
+| `desktop/node_modules`, `mobile/node_modules` | ~0,75 Go |
+| Outils Nix (Rust, JDK, Node, bibliothèques WebKit/GTK) | ~4 Go |
+| SDK Android, caches Gradle, NDK, `mobile/android` | 6–9 Go |
+| Émulateur Android et image système | 3–5 Go |
 
-**Solution:**
+**Solution :**
 
-- Desktop-only work: set `ANDROID_SDK_INSTALL=0` in `.env`.
-- `cargo clean` in `desktop/src-tauri` drops the build output.
-- Free the Nix store with `nix-collect-garbage`; see
+- Travail desktop uniquement : mettre `ANDROID_SDK_INSTALL=0` dans `.env`.
+- `cargo clean` dans `desktop/src-tauri` supprime la sortie de build.
+- Libérer le store Nix avec `nix-collect-garbage` ; voir
   [Storage optimization](https://wiki.nixos.org/wiki/Storage_optimization)
-  (automatic garbage collection, `nix-store --optimise`, `nix-collect-garbage -d`).
-  Paths that no GC root points to are deleted and downloaded again on the
-  next `nix develop`.
-- Give the space back to Windows, from PowerShell, after deleting files:
+  (garbage collection automatique, `nix-store --optimise`, `nix-collect-garbage -d`).
+  Les chemins qu'aucune racine GC ne référence sont supprimés puis
+  re-téléchargés au prochain `nix develop`.
+- Rendre l'espace à Windows, depuis PowerShell, après avoir supprimé des fichiers :
 
   ```powershell
   wsl --shutdown

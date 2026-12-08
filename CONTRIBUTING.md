@@ -113,6 +113,14 @@ and changelog; merging it tags the release, and `release-to-installer.yml`
 attaches `DokKodi-Desktop-linux-amd64.deb`, `DokKodi-Desktop-windows-x64.msi`
 and `DokKodi-Remote-android-universal.apk` to it.
 
+## Rules
+
+### Documentation
+
+Documentation is written in **French**, the team's language: `README.md` and
+everything under `docs/`. Code, comments, commit messages and PR titles stay
+in English.
+
 ## Troubleshooting
 
 Hit a problem and solved it? Add a Markdown file under

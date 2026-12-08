@@ -52,4 +52,6 @@ changing anything; they are the source of truth. The hard rules:
 - **Comments** stay short and explain why, not what.
 - Record incidents and their fixes under `docs/troubleshooting/<area>/`
   (see CONTRIBUTING.md).
+- **Documentation is in French**: `README.md` and everything under `docs/`.
+  Code, comments, commits and PR titles stay in English.
 - AI-assisted commits carry a `Co-Authored-By:` trailer naming the assistant.
