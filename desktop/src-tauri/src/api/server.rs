@@ -1,4 +1,5 @@
 use axum::{
+    middleware,
     http::{header, HeaderValue, Method},
     routing::{get, post},
     Router,
@@ -31,10 +32,11 @@ pub async fn start_api(port: u16) -> Result<(), BoxError> {
         .route("/api/v1/pairing/session", post(super::routes::pairing::create_session))
         .route("/api/v1/pairing/confirm", post(super::routes::pairing::confirm_session))
         .layer(cors())
+        .layer(middleware::from_fn_with_state("api", super::logging::log_request))
         .with_state(PairingService::new());
 
     let listener = TcpListener::bind(("0.0.0.0", port)).await?;
-    println!("DokKodi API listening on 0.0.0.0:{port}");
+    tracing::info!(server.name = "api", server.port = port, "DokKodi API listening on 0.0.0.0:{port}");
     axum::serve(listener, app).await?;
     Ok(())
 }
@@ -51,9 +53,11 @@ pub async fn start_media(listener: std::net::TcpListener) -> Result<(), BoxError
     let app = Router::new()
         .route("/media", get(super::media::list))
         .route("/media/{id}", get(super::media::serve))
-        .layer(cors());
+        .layer(cors())
+        .layer(middleware::from_fn_with_state("media", super::logging::log_request));
     let listener = TcpListener::from_std(listener)?;
-    println!("DokKodi media server listening on http://{}/media", listener.local_addr()?);
+    let addr = listener.local_addr()?;
+    tracing::info!(server.name = "media", server.port = addr.port(), "DokKodi media server listening on http://{addr}/media");
     axum::serve(listener, app).await?;
     Ok(())
 }
