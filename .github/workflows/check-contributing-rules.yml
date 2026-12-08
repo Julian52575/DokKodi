@@ -1,0 +1,83 @@
+name: check-contributing-rules
+
+# Vérifie les règles de CONTRIBUTING.md à la place du relecteur.
+# Indicatif : n'échoue jamais, publie des avertissements et un résumé.
+# `pull_request` et non `pull_request_target` : aucun code de la PR n'est
+# récupéré, seule l'API GitHub est lue.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  contributing-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+
+      - name: Check rules
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          warnings=0
+          rows=""
+          report() { # $1 = règle, $2 = ok|warn, $3 = détail
+            if [ "$2" = ok ]; then
+              rows+="| $1 | ✅ | $3 |"$'\n'
+            else
+              rows+="| $1 | ⚠️ | $3 |"$'\n'
+              echo "::warning title=$1::$3"
+              warnings=$((warnings + 1))
+            fi
+          }
+
+          if grep -qiE '(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+' <<<"$PR_BODY"; then
+            report "Issue liée" ok "\`Closes #NNN\` présent"
+          else
+            report "Issue liée" warn "ajouter \`Closes #NNN\` dans la description"
+          fi
+
+          commits=$(gh api --paginate "repos/$REPO/pulls/$PR/commits")
+          unsigned_off=$(jq -r '.[] | select(.commit.message | test("(?m)^Signed-off-by: ") | not) | .sha[0:7]' <<<"$commits" | xargs)
+          unverified=$(jq -r '.[] | select(.commit.verification.verified | not) | .sha[0:7]' <<<"$commits" | xargs)
+          merges=$(jq -r '.[] | select((.parents | length) > 1) | .sha[0:7]' <<<"$commits" | xargs)
+
+          if [ -z "$unsigned_off" ]; then report "Sign-off" ok "tous les commits"
+          else report "Sign-off" warn "sans \`Signed-off-by\` : $unsigned_off (\`git commit -s\`)"; fi
+          if [ -z "$unverified" ]; then report "Signature" ok "tous les commits sont vérifiés"
+          else report "Signature" warn "non signés ou non vérifiés : $unverified"; fi
+          if [ -z "$merges" ]; then report "Rebase" ok "aucun commit de fusion"
+          else report "Rebase" warn "commits de fusion : $merges ; rebaser plutôt que fusionner"; fi
+
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+          code=$(grep -vE '\.md$|^docs/|^\.github/' <<<"$files" || true)
+          docs=$(grep -E '\.md$' <<<"$files" || true)
+          if [ -n "$code" ] && [ -z "$docs" ]; then
+            report "Documentation" warn "du code change sans aucun fichier Markdown modifié ; vérifier que la doc reflète le code"
+          else
+            report "Documentation" ok "rien à signaler"
+          fi
+
+          {
+            echo "### Règles de CONTRIBUTING.md"
+            echo
+            echo "| Règle | Résultat | Détail |"
+            echo "| --- | --- | --- |"
+            printf '%s' "$rows"
+            echo
+            echo "$warnings avertissement(s). Ce check est indicatif et ne bloque pas la fusion."
+          } >> "$GITHUB_STEP_SUMMARY"
