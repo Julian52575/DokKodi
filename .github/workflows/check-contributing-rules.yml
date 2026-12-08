@@ -22,6 +22,8 @@ env:
   GH_TOKEN: ${{ github.token }}
   REPO: ${{ github.repository }}
   PR: ${{ github.event.pull_request.number }}
+  # Règles en vigueur sur la branche cible, pas celles modifiées par la PR.
+  RULES: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.event.pull_request.base.ref }}/CONTRIBUTING.md
 
 jobs:
   # Règle pour règle identique au hook local .githooks/check-conventional-commit-msg.
@@ -61,6 +63,10 @@ jobs:
           # If the PR has a single commit, GitHub squashes using that commit
           # message rather than the PR title -- validate it too.
           validateSingleCommit: true
+      - name: Link the rule
+        if: always()
+        run: |
+          echo "📖 Règle : [CONTRIBUTING.md#2-branche-et-commits]($RULES#2-branche-et-commits)" >> "$GITHUB_STEP_SUMMARY"
 
   pr-body:
     runs-on: ubuntu-latest
@@ -82,6 +88,10 @@ jobs:
             echo "❌ la PR n'a pas de description ; remplir le modèle" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+      - name: Link the rule
+        if: always()
+        run: |
+          echo "📖 Règle : [CONTRIBUTING.md#3-pull-request]($RULES#3-pull-request)" >> "$GITHUB_STEP_SUMMARY"
 
   docs-updated:
     runs-on: ubuntu-latest
@@ -101,6 +111,10 @@ jobs:
             exit 1
           fi
           echo "✅ rien à signaler" >> "$GITHUB_STEP_SUMMARY"
+      - name: Link the rule
+        if: always()
+        run: |
+          echo "📖 Règle : [CONTRIBUTING.md#mise-à-jour]($RULES#mise-à-jour)" >> "$GITHUB_STEP_SUMMARY"
 
   docs-links:
     runs-on: ubuntu-latest
@@ -129,3 +143,7 @@ jobs:
             --exclude '\.readme-badges/'
             ${{ steps.files.outputs.files }}
           fail: true
+      - name: Link the rule
+        if: always()
+        run: |
+          echo "📖 Règle : [CONTRIBUTING.md#documentation]($RULES#documentation)" >> "$GITHUB_STEP_SUMMARY"
