@@ -41,7 +41,7 @@ changing anything; they are the source of truth. The hard rules:
   when upstream ships no binary at all. Never override a nixpkgs package's
   source: that compiles on every machine. The only things taken from
   nixpkgs directly are libraries with no upstream binary (the Tauri Linux
-  libraries) and the compiler wrapper from `mkShell`.
+  libraries, GStreamer, Mesa) and the compiler wrapper from `mkShell`.
 - **Lockfiles** (`desktop/package-lock.json`, `mobile/package-lock.json`,
   `desktop/src-tauri/Cargo.lock`) are committed; CI installs with `npm ci`.
 - **No OS-specific scripts**: helper scripts are Python 3 (standard library
