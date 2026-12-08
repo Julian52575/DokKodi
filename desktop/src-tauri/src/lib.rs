@@ -14,12 +14,12 @@ pub fn run() {
             api::config::set_info(api::config::ServerInfo { api_port, media_port: media.local_addr()?.port() });
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = api::server::start_api(api_port).await {
-                    tracing::error!(server.name = "api", error.r#type = %e, "API server stopped: {e}");
+                    api::logging::server_stopped("api", &e);
                 }
             });
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = api::server::start_media(media).await {
-                    tracing::error!(server.name = "media", error.r#type = %e, "Media server stopped: {e}");
+                    api::logging::server_stopped("media", &e);
                 }
             });
             Ok(())
