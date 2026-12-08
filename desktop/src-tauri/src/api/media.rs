@@ -30,14 +30,42 @@ pub fn resolve(id: &str) -> Option<PathBuf> {
     CATALOG.iter().find(|(i, _, _)| *i == id).map(|(_, _, p)| root().join(p))
 }
 
+/// Subtitle tracks: catalog id of the subtitle, video it belongs to, language, label.
+const SUBTITLES: &[(&str, &str, &str, &str)] = &[("mrbeast-games-fr-vtt", "mrbeast-games", "fr", "Français")];
+
+#[derive(Serialize)]
+pub struct Subtitle {
+    id: &'static str,
+    lang: &'static str,
+    label: &'static str,
+}
+
 #[derive(Serialize)]
 pub struct MediaEntry {
     id: &'static str,
     title: &'static str,
+    subtitles: Vec<Subtitle>,
 }
 
+/// Videos only: subtitles are listed under the video they belong to.
 pub async fn list() -> Json<Vec<MediaEntry>> {
-    Json(CATALOG.iter().map(|(id, title, _)| MediaEntry { id, title }).collect())
+    Json(entries())
+}
+
+fn entries() -> Vec<MediaEntry> {
+    CATALOG
+        .iter()
+        .filter(|(id, _, _)| !SUBTITLES.iter().any(|(s, ..)| s == id))
+        .map(|(id, title, _)| MediaEntry {
+            id,
+            title,
+            subtitles: SUBTITLES
+                .iter()
+                .filter(|(_, video, ..)| video == id)
+                .map(|(sub, _, lang, label)| Subtitle { id: sub, lang, label })
+                .collect(),
+        })
+        .collect()
 }
 
 /// Raw bytes with Range support: the webview's GStreamer does the demuxing and decoding.
@@ -74,6 +102,15 @@ mod tests {
         assert_eq!(res.status(), StatusCode::PARTIAL_CONTENT);
         assert_eq!(res.headers()[header::CONTENT_LENGTH], "100");
         assert_eq!(res.headers()[header::CONTENT_TYPE], "video/x-matroska");
+    }
+
+    #[test]
+    fn subtitles_are_listed_under_their_video() {
+        let entries = entries();
+        assert!(entries.iter().all(|e| e.id != "mrbeast-games-fr-vtt"));
+        let mrbeast = entries.iter().find(|e| e.id == "mrbeast-games").unwrap();
+        assert_eq!(mrbeast.subtitles.len(), 1);
+        assert!(resolve(mrbeast.subtitles[0].id).is_some());
     }
 
     #[tokio::test]
