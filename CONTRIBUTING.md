@@ -65,6 +65,14 @@ public issue.
   git config --global commit.gpgsign true
   ```
 
+- Recommended: mark unfinished or suspicious code with a
+  [PEP 350](https://peps.python.org/pep-0350/) codetag, in every language:
+  `TAG: what is left <initials YYYY-MM-DD>`, for example
+  `// TODO: detect WebView2 crashes on Windows <JB 2026-12-08>`. Use `TODO`
+  for missing work, `FIXME` for a known bug, `HACK` for a workaround, `XXX`
+  for risky code and `NOTE` for a warning; name the issue in the text when
+  there is one. A fixed format keeps them easy to find with `grep`.
+
 The `commit-msg` hook checks all of this locally. It is only feedback; CI and
 the branch ruleset are the real gate. Opt out of the signature check with
 `git config hooks.requireSignature false`.
