@@ -1,67 +1,67 @@
-# Desktop HTTP servers
+# Serveurs HTTP de l'application desktop
 
-The desktop app runs two HTTP servers from its Rust core
-(`desktop/src-tauri/src/api/`). Both are started in `lib.rs` when the app
-starts and log one JSON line per request to the app's log folder
-(`http.log`).
+L'application desktop lance deux serveurs HTTP depuis son cœur Rust
+(`desktop/src-tauri/src/api/`). Les deux démarrent dans `lib.rs` au lancement
+de l'app et écrivent une ligne JSON par requête dans le dossier de logs de
+l'app (`http.log`).
 
-| Server | Listens on | Who calls it | Code |
-| ------ | ---------- | ------------ | ---- |
-| **Pairing API** | `0.0.0.0:4242` (`DOKKODI_API_PORT`) | The mobile app, over the LAN | `api/routes/`, `core/pairing/` |
-| **Media server** | `127.0.0.1`, random port | The desktop webview only | `api/sources/` |
+| Serveur | Écoute sur | Appelé par | Code |
+| ------- | ---------- | ---------- | ---- |
+| **API d'appairage** | `0.0.0.0:4242` (`DOKKODI_API_PORT`) | L'app mobile, via le réseau local | `api/routes/`, `core/pairing/` |
+| **Serveur de médias** | `127.0.0.1`, port aléatoire | La webview desktop uniquement | `api/sources/` |
 
-The webview reads both ports with the `server_info` Tauri command
-(`{ "apiPort": 4242, "mediaPort": 41094 }`). CORS admits only the webview's
-origins.
+La webview lit les deux ports avec la commande Tauri `server_info`
+(`{ "apiPort": 4242, "mediaPort": 41094 }`). Le CORS n'accepte que les
+origines de la webview.
 
-## Pairing API
+## API d'appairage
 
-| Route | Body | Answer |
-| ----- | ---- | ------ |
+| Route | Corps | Réponse |
+| ----- | ----- | ------- |
 | `GET /api/v1/health` | | `{ "status": "ok", "name", "version" }` |
-| `POST /api/v1/pairing/session` | | `{ "type": "epikodi_pairing", "version": 1, "host", "port", "token" }`: what the QR code holds. The token is valid 2 minutes, once. |
-| `POST /api/v1/pairing/confirm` | `{ "token" }` | `{ "success": true, "access_token" }`, or `401` if the token is unknown, used or expired. |
+| `POST /api/v1/pairing/session` | | `{ "type": "epikodi_pairing", "version": 1, "host", "port", "token" }` : le contenu du QR code. Le jeton est valable 2 minutes, une seule fois. |
+| `POST /api/v1/pairing/confirm` | `{ "token" }` | `{ "success": true, "access_token" }`, ou `401` si le jeton est inconnu, déjà utilisé ou expiré. |
 
-## Media server
+## Serveur de médias
 
-It plays nothing itself: it checks the media sources the user adds, lists
-their catalog and streams their files to the `<video>` element, passing
-`Range` through so the player can seek. The webview cannot read the NAS
-directly: WebKitGTK does not play `asset://` URLs and the NAS sends no CORS
-headers.
+Il ne lit rien lui-même : il vérifie les sources de médias ajoutées par
+l'utilisateur, liste leur catalogue et diffuse leurs fichiers vers l'élément
+`<video>`, en transmettant l'en-tête `Range` pour que le lecteur puisse se
+déplacer dans la vidéo. La webview ne peut pas lire le NAS directement :
+WebKitGTK ne lit pas les URL `asset://` et le NAS n'envoie pas d'en-têtes CORS.
 
-Only **DLNA/UPnP** sources are supported (most NAS, Jellyfin, Plex,
-minidlna). DLNA runs over HTTP, so no native SMB or NFS client is needed.
-Its limit: a source shows only what its DLNA server indexes, so sidecar
-subtitles (`.vtt`) are not listed.
+Seules les sources **DLNA/UPnP** sont prises en charge (la plupart des NAS,
+Jellyfin, Plex, minidlna). DLNA passe par HTTP : aucun client SMB ou NFS natif
+n'est nécessaire. Sa limite : une source ne montre que ce que son serveur DLNA
+indexe, donc les sous-titres `.vtt` placés à côté des vidéos ne sont pas listés.
 
 ```mermaid
 sequenceDiagram
     participant UI as Webview
-    participant M as Media server
+    participant M as Serveur de médias
     participant N as NAS (DLNA)
     UI->>M: POST /sources {"address"}
-    M->>N: GET /rootDesc.xml (device description)
-    M->>N: SOAP Browse, whole tree
-    M-->>UI: 201 source, or {"error"} code
+    M->>N: GET /rootDesc.xml (description du périphérique)
+    M->>N: Browse SOAP, toute l'arborescence
+    M-->>UI: 201 source, ou code {"error"}
     UI->>M: GET /sources/{id}/media
-    M->>N: SOAP Browse
-    M-->>UI: catalog
+    M->>N: Browse SOAP
+    M-->>UI: catalogue
     UI->>M: GET /sources/{id}/media/{item} + Range
-    M->>N: GET file + Range
-    N-->>M: bytes
-    M-->>UI: bytes, streamed as they come
+    M->>N: GET fichier + Range
+    N-->>M: octets
+    M-->>UI: octets, transmis au fil de l'eau
 ```
 
 ### Routes
 
-| Route | Answer |
-| ----- | ------ |
-| `GET /sources` | `[Source]`, the sources added so far. |
-| `POST /sources` `{ "address" }` | `201 Source` once every check passed, otherwise an [error](#errors). |
-| `DELETE /sources/{id}` | `204`, or `404 unknown_source`. |
-| `GET /sources/{id}/media` | `[Media]`: browses the source again, so new files on the NAS show up. |
-| `GET /sources/{id}/media/{mediaId}` | The file, `200` or `206` with `Content-Range`. `mediaId` is URL-encoded (DLNA ids hold `$`). Only ids from the catalog are served, so a request cannot name an arbitrary URL. |
+| Route | Réponse |
+| ----- | ------- |
+| `GET /sources` | `[Source]`, les sources ajoutées jusqu'ici. |
+| `POST /sources` `{ "address" }` | `201 Source` une fois toutes les vérifications passées, sinon une [erreur](#erreurs). |
+| `DELETE /sources/{id}` | `204`, ou `404 unknown_source`. |
+| `GET /sources/{id}/media` | `[Media]` : parcourt de nouveau la source, pour que les nouveaux fichiers du NAS apparaissent. |
+| `GET /sources/{id}/media/{mediaId}` | Le fichier, `200` ou `206` avec `Content-Range`. `mediaId` est encodé pour l'URL (les ids DLNA contiennent `$`). Seuls les ids du catalogue sont servis : une requête ne peut pas désigner une URL arbitraire. |
 
 ```jsonc
 // Source
@@ -70,43 +70,45 @@ sequenceDiagram
 { "id": "2$FF0$64$4$1$0", "title": "mrbeast_games", "kind": "video", "mime": "video/webm" }
 ```
 
-`address` is `host:port`, `http://host:port` or the full URL of the device
-description. With a bare host, the server tries `/rootDesc.xml`,
-`/description.xml`, `/dms/description.xml` and `/DeviceDescription.xml`.
+`address` vaut `hôte:port`, `http://hôte:port` ou l'URL complète de la
+description du périphérique. Avec un hôte seul, le serveur essaie
+`/rootDesc.xml`, `/description.xml`, `/dms/description.xml` et
+`/DeviceDescription.xml`.
 
-A source is stored only if it passes every check, in this order: a valid
-`http` address, an answering server, a UPnP device description, a
-`MediaServer` device, a `ContentDirectory` service, and a full Browse.
-Sources live in memory: the UI keeps the addresses and adds them again at
-startup.
+Une source n'est enregistrée que si elle passe toutes les vérifications, dans
+cet ordre : adresse `http` valide, serveur qui répond, description de
+périphérique UPnP, périphérique `MediaServer`, service `ContentDirectory`, puis
+parcours complet du catalogue. Les sources vivent en mémoire : l'interface
+garde les adresses et les rajoute au démarrage.
 
-### Errors
+### Erreurs
 
-`{ "error": "<code>", "detail": "<technical cause>" }`. The UI shows its own
-message per code; `detail` is for logs and bug reports.
+`{ "error": "<code>", "detail": "<cause technique>" }`. L'interface affiche
+son propre message pour chaque code ; `detail` sert aux logs et aux rapports
+de bug.
 
-| Code | Status | Meaning |
-| ---- | ------ | ------- |
-| `invalid_address` | 400 | Empty or unparsable address. |
-| `unsupported_protocol` | 400 | Not `http://` (e.g. `smb://`, `nfs://`, `https://`). |
-| `unreachable` | 502 | Connection refused or timed out. |
-| `not_upnp` | 422 | Something answered, but no UPnP device description. |
-| `not_media_server` | 422 | A UPnP device, but not a MediaServer (`detail`: its type). |
-| `no_content_directory` | 422 | A MediaServer without a ContentDirectory service. |
-| `browse_failed` | 502 | The server refused to list its catalog. |
-| `already_added` | 409 | A source with the same server is already added. |
-| `unknown_source` / `unknown_media` | 404 | No such source, or no such id in its catalog. |
+| Code | Statut | Signification |
+| ---- | ------ | ------------- |
+| `invalid_address` | 400 | Adresse vide ou illisible. |
+| `unsupported_protocol` | 400 | Pas `http://` (par ex. `smb://`, `nfs://`, `https://`). |
+| `unreachable` | 502 | Connexion refusée ou délai dépassé. |
+| `not_upnp` | 422 | Quelque chose répond, mais sans description de périphérique UPnP. |
+| `not_media_server` | 422 | Un périphérique UPnP, mais pas un MediaServer (`detail` : son type). |
+| `no_content_directory` | 422 | Un MediaServer sans service ContentDirectory. |
+| `browse_failed` | 502 | Le serveur a refusé de lister son catalogue. |
+| `already_added` | 409 | Une source pointant vers le même serveur est déjà ajoutée. |
+| `unknown_source` / `unknown_media` | 404 | Source inconnue, ou id absent de son catalogue. |
 
-### Try it
+### Essayer
 
-With the dev NAS (`just nas-up`) and the port the app prints at startup:
+Avec le NAS de dev (`just nas-up`) et le port affiché par l'app au démarrage :
 
 ```bash
 curl -X POST -H 'Content-Type: application/json' -d '{"address":"http://127.0.0.1:8200"}' http://127.0.0.1:<port>/sources
 curl http://127.0.0.1:<port>/sources/<id>/media
-curl -r 0-99 -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:<port>/sources/<id>/media/<url-encoded media id>"
+curl -r 0-99 -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:<port>/sources/<id>/media/<id du média encodé>"
 ```
 
-Tests: `cargo test` runs them against a fake DLNA server;
-`cargo test -- --ignored real_nas` runs one against the dev NAS
-(`DOKKODI_TEST_NAS` overrides its address).
+Tests : `cargo test` les lance contre un faux serveur DLNA ;
+`cargo test -- --ignored real_nas` en lance un contre le NAS de dev
+(`DOKKODI_TEST_NAS` change son adresse).
