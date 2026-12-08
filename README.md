@@ -10,6 +10,41 @@ Un dépôt, deux applications, un seul shell de développement :
 | Desktop | [`desktop/`](desktop/) | [Tauri 2](https://tauri.app/) : frontend [React](https://react.dev/) + [Vite](https://vite.dev/) + [Tailwind](https://tailwindcss.com/) + [shadcn/ui](https://ui.shadcn.com/), backend Rust (`desktop/src-tauri/`) |
 | Mobile | [`mobile/`](mobile/) | [Expo](https://expo.dev/) / [React Native](https://reactnative.dev/) + [NativeWind](https://www.nativewind.dev/), Android |
 
+```mermaid
+flowchart LR
+    subgraph SHELL["Shell de dev — flake.nix, nix/, justfile"]
+        direction LR
+
+        subgraph DESKTOP["desktop/ — application Tauri 2"]
+            FRONT["src/<br/>React + Vite + Tailwind + shadcn/ui<br/>(WebView)"]
+            BACK["src-tauri/<br/>Rust<br/>fonctions tauri::command"]
+            FRONT -- "IPC Tauri : invoke()" --> BACK
+            BACK -- "JSON (serde)" --> FRONT
+        end
+
+        subgraph MOBILE["mobile/ — application Expo"]
+            APP["App.tsx, src/<br/>React Native + NativeWind"]
+            METRO["Serveur de dev Expo<br/>(Metro)"]
+            METRO -- "bundle JS<br/>HTTP + WebSocket" --> APP
+        end
+    end
+
+    DEVICE["Appareil / émulateur Android"]
+    APP -. "ADB (just mobile-android)" .-> DEVICE
+
+    subgraph GH[".github/ — GitHub Actions"]
+        CI["ci.yml, ci-sast.yml<br/>lint, tests, CodeQL"]
+        REL["release-please.yml<br/>release-to-installer.yml"]
+    end
+
+    SHELL -- "PR → ci-required" --> CI
+    DESKTOP -- "build .deb, .msi" --> REL
+    MOBILE -- "build .apk" --> REL
+```
+
+Les deux applications ne communiquent pas encore entre elles : aucun protocole
+desktop ↔ mobile n'est implémenté pour l'instant.
+
 ## Démarrage rapide
 
 1. Installer [Nix](https://install.determinate.systems/) avec les flakes activés
