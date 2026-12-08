@@ -1,0 +1,11 @@
+{
+  "id": "fr.monequipe.horloge",
+  "name": "Horloge",
+  "version": "1.0.0",
+  "author": "Équipe X",
+  "description": "Affiche l'heure en haut à droite. Exemple minimal : aucune permission réseau.",
+  "type": "widget",
+  "main": "main.js",
+  "permissions": ["ui"],
+  "slots": ["header.right"]
+}

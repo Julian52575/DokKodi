@@ -1,0 +1,11 @@
+{
+  "id": "test.evil-ui",
+  "name": "Test: hostile UI",
+  "version": "1.0.0",
+  "author": "DokKodi",
+  "description": "Test plugin. Tries to draw outside its slots and to inject HTML or remote images.",
+  "type": "widget",
+  "main": "main.js",
+  "permissions": ["ui"],
+  "slots": ["home.main"]
+}

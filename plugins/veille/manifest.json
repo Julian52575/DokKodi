@@ -1,0 +1,11 @@
+{
+  "id": "fr.monequipe.veille",
+  "name": "Minuteur de veille",
+  "version": "1.0.0",
+  "author": "Équipe X",
+  "description": "Met la lecture en pause après un délai. Montre ce qui est en lecture.",
+  "type": "widget",
+  "main": "main.js",
+  "permissions": ["ui", "playback.control", "playback.events"],
+  "slots": ["footer"]
+}
