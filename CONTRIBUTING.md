@@ -1,63 +1,65 @@
-# Contributing
+# Contribuer
 
-Nothing reaches `main` except through a pull request that closes an issue.
-Read the [README](README.md) for the stack and follow the
-[Code of Conduct](CODE_OF_CONDUCT.md).
+Rien n'arrive sur `main` autrement que par une pull request qui ferme une issue.
+Lire le [README](README.md) pour la stack et respecter le
+[Code de conduite](CODE_OF_CONDUCT.md).
 
-## Quick start
+## Démarrage rapide
 
-1. Install [Nix](https://install.determinate.systems/) with flakes and run
-   `nix develop` (or `direnv allow`). It provides every tool, creates `.env`
-   and enables the git hooks.
-2. Set up commit signing once ([how](#2-branch-and-commits)).
-3. `just install`, then `just dev` to run the desktop app and the Expo server
-   together (`just desktop-dev` or `just mobile-start` for one of them).
-   The first interactive `nix develop` also offers to install the Android SDK
-   for mobile builds; answer `n` or set `ANDROID_SDK_INSTALL=0` in `.env` to
-   skip it.
-4. Before every push, run `just ci`. It runs the same checks as CI.
+1. Installer [Nix](https://install.determinate.systems/) avec les flakes et lancer
+   `nix develop` (ou `direnv allow`). Il fournit tous les outils, crée `.env`
+   et active les hooks git.
+2. Configurer une fois la signature des commits ([comment](#2-branche-et-commits)).
+3. `just install`, puis `just dev` pour lancer ensemble l'application desktop
+   et le serveur Expo (`just desktop-dev` ou `just mobile-start` pour l'une des
+   deux). Le premier `nix develop` interactif propose aussi d'installer le SDK
+   Android pour les builds mobiles ; répondre `n` ou mettre
+   `ANDROID_SDK_INSTALL=0` dans `.env` pour s'en passer.
+4. Avant chaque push, lancer `just ci`. Il exécute les mêmes vérifications que la CI.
 
-No Nix? See [Requirements](README.md#requirements) in the README.
+Pas de Nix ? Voir [Prérequis](README.md#prérequis) dans le README.
 
-| Where | What |
-| ----- | ---- |
-| `desktop/src/` | desktop frontend (React, Vite, Tailwind, shadcn/ui) |
-| `desktop/src-tauri/` | desktop backend (Rust); `#[tauri::command]` functions are called from React with `invoke` |
-| `mobile/` | Android app (Expo, React Native, NativeWind) |
-| `nix/`, `flake.nix` | the dev shell, one pinned tool per file |
-| `.github/workflows/` | CI, releases, security scans |
+| Où | Quoi |
+| -- | ---- |
+| `desktop/src/` | frontend desktop (React, Vite, Tailwind, shadcn/ui) |
+| `desktop/src-tauri/` | backend desktop (Rust) ; les fonctions `#[tauri::command]` sont appelées depuis React avec `invoke` |
+| `mobile/` | application Android (Expo, React Native, NativeWind) |
+| `nix/`, `flake.nix` | le shell de dev, un outil épinglé par fichier |
+| `.github/workflows/` | CI, releases, analyses de sécurité |
 
-## From idea to release
+## De l'idée à la release
 
 ```mermaid
 flowchart LR
-    ISSUE["Issue"] --> BRANCH["Branch"] --> PR["Pull request"]
-    PR -- "checks green + 1 approval + squash" --> MAIN["main"]
-    MAIN -- "merge the Release PR" --> RELEASE["Release"]
+    ISSUE["Issue"] --> BRANCH["Branche"] --> PR["Pull request"]
+    PR -- "checks verts + 1 approbation + squash" --> MAIN["main"]
+    MAIN -- "fusionner la Release PR" --> RELEASE["Release"]
 ```
 
 ### 1. Issue
 
-Open one with a form (Feature, Bug, R&D or Debt). To report a vulnerability,
-use the private security advisory linked from the *New issue* page, never a
-public issue.
+En ouvrir une avec un formulaire (Feature, Bug, R&D ou Debt). Pour signaler une
+vulnérabilité, utiliser l'avis de sécurité privé accessible depuis la page
+*New issue*, jamais une issue publique.
 
-### 2. Branch and commits
+### 2. Branche et commits
 
-- Branch from `main` (`feat/add-settings-page`, `42-fix-window-crash`); never
-  push to `main`, and rebase rather than merge `main` in.
-- Commit messages and PR titles are
-  [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#summary):
-  `<type>[(scope)][!]: description`, lower-case, no trailing period, for
-  example `feat(mobile): add a settings screen`. Types: `feat fix docs style
-  refactor perf test build ci chore revert`; scopes: `desktop`, `mobile`,
-  `ci`, `nix`, `docs`.
-- The type sets the next version: `fix` is a patch, `feat` a minor, `!` or a
-  `BREAKING CHANGE:` footer a major. Other types don't release.
+- Brancher depuis `main` (`feat/add-settings-page`, `42-fix-window-crash`) ; ne
+  jamais pousser sur `main`, et rebaser plutôt que fusionner `main`.
+- Les messages de commit et les titres de PR sont des
+  [Conventional Commits](https://www.conventionalcommits.org/fr/v1.0.0/#résumé),
+  en anglais : `<type>[(scope)][!]: description`, en minuscules, sans point
+  final, par exemple `feat(mobile): add a settings screen`. Types : `feat fix
+  docs style refactor perf test build ci chore revert` ; scopes : `desktop`,
+  `mobile`, `ci`, `nix`, `docs`.
+- Le type détermine la prochaine version : `fix` donne un patch, `feat` une
+  mineure, `!` ou un pied de page `BREAKING CHANGE:` une majeure. Les autres
+  types ne déclenchent pas de release.
 
-- Commits must be **signed off** (`git commit -s`) and **signed**. One-time SSH
-  signing setup, then add the key on GitHub as a *Signing Key*
-  ([docs](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification)):
+- Les commits doivent être **signed off** (`git commit -s`) et **signés**.
+  Configuration unique de la signature SSH, puis ajouter la clé sur GitHub en
+  tant que *Signing Key*
+  ([docs](https://docs.github.com/fr/authentication/managing-commit-signature-verification/about-commit-signature-verification)) :
 
   ```bash
   git config --global gpg.format ssh
@@ -65,59 +67,82 @@ public issue.
   git config --global commit.gpgsign true
   ```
 
-The `commit-msg` hook checks all of this locally. It is only feedback; CI and
-the branch ruleset are the real gate. Opt out of the signature check with
-`git config hooks.requireSignature false`.
+Le hook `commit-msg` vérifie tout cela en local. Ce n'est qu'un retour
+anticipé ; la CI et le ruleset de branche sont le vrai garde-fou. Désactiver la
+vérification de signature avec `git config hooks.requireSignature false`.
 
 ### 3. Pull request
 
-- Fill in the template and link the issue with `Closes #NNN`. The PR title
-  becomes the squash commit on `main`.
-- It needs 1 approval, every thread resolved, and the single required check
-  `ci-required` green on a branch up to date with `main`.
+- Remplir le modèle et lier l'issue avec `Closes #NNN`. Le titre de la PR
+  devient le commit squashé sur `main`.
+- Il faut 1 approbation, tous les fils de discussion résolus, et l'unique check
+  obligatoire `ci-required` au vert sur une branche à jour avec `main`.
 
-**Reading the CI feedback.** Open the run's **Summary** page (the *Details*
-link on a check, then *Summary*). Every job writes a short result there, so
-you don't need the logs to see what happened:
+**Lire les retours de la CI.** Ouvrir la page **Summary** du run (le lien
+*Details* d'un check, puis *Summary*). Chaque job y écrit un court résultat,
+inutile donc de lire les logs pour savoir ce qui s'est passé :
 
-- **Which jobs run** lists what the PR touched and what was skipped.
-- Each job has a one-line verdict (✅ passed, ❌ failed, ⚪ skipped); the
-  test jobs add their test counts and coverage.
-- **CI result** is the table behind `ci-required`.
+- **Which jobs run** liste ce que la PR a touché et ce qui a été ignoré.
+- Chaque job a un verdict d'une ligne (✅ réussi, ❌ échoué, ⚪ ignoré) ; les
+  jobs de test ajoutent le nombre de tests et la couverture.
+- **CI result** est le tableau derrière `ci-required`.
 
-Only jobs whose files changed run on a PR; `ci-required` accepts a skip but
-never a failure. A change to `ci.yml`, a push to `main` and a manual run check
-everything.
+Sur une PR, seuls les jobs dont les fichiers ont changé tournent ;
+`ci-required` accepte un job ignoré mais jamais un échec. Une modification de
+`ci.yml`, un push sur `main` et un lancement manuel vérifient tout.
 
-| Job | Runs when the PR touches | Reproduce locally |
-| --- | ------------------------ | ----------------- |
-| `node` (desktop) | `desktop/` outside `src-tauri/` | `just desktop-check` |
+| Job | Tourne quand la PR touche | Reproduire en local |
+| --- | ------------------------- | ------------------- |
+| `node` (desktop) | `desktop/` hors `src-tauri/` | `just desktop-check` |
 | `node` (mobile) | `mobile/` | `just mobile-check` |
-| `rust` (desktop) | `desktop/src-tauri/` or any `*.rs` | `just desktop-check` |
+| `rust` (desktop) | `desktop/src-tauri/` ou tout `*.rs` | `just desktop-check` |
 | `devshell` | `flake.nix`, `flake.lock`, `nix/`, `justfile`, `.env.example` | `nix flake check --no-build` |
 | `workflow-lint`, `zizmor` | `.github/` | `just lint-workflows` |
-| `dependencies-audit` | a `package-lock.json` or `Cargo.lock` | bump the dependency |
+| `dependencies-audit` | un `package-lock.json` ou `Cargo.lock` | mettre à jour la dépendance |
 
-Also on every PR: `conventional-title` (advisory: is the title a Conventional
-Commit?), and the opt-in `ci-sast-required` (CodeQL, SonarQube; see
-[`.sast/README.md`](.sast/README.md)).
+Aussi sur chaque PR : `conventional-title` (indicatif : le titre est-il un
+Conventional Commit ?), et le `ci-sast-required` optionnel (CodeQL, SonarQube ;
+voir [`.sast/README.md`](.sast/README.md)).
 
-Before opening: issue linked, title a Conventional Commit, branch rebased,
-`just ci` green, tests and docs updated, AI-assisted changes reviewed line by
-line.
+Avant d'ouvrir : issue liée, titre en Conventional Commit, branche rebasée,
+`just ci` au vert, tests et docs à jour, modifications assistées par IA relues
+ligne par ligne.
+
+### PR stack
+
+Pour faciliter la fusion de plusieurs PR formant une même itération, nous
+utilisons GH PR Stack.
 
 ### 4. Release
 
-Never by hand. release-please keeps a Release PR open with the next version
-and changelog; merging it tags the release, and `release-to-installer.yml`
-attaches `DokKodi-Desktop-linux-amd64.deb`, `DokKodi-Desktop-windows-x64.msi`
-and `DokKodi-Remote-android-universal.apk` to it.
+Jamais à la main. release-please garde ouverte une Release PR avec la
+prochaine version et le changelog ; la fusionner crée le tag de la release, et
+`release-to-installer.yml` y attache `DokKodi-Desktop-linux-amd64.deb`,
+`DokKodi-Desktop-windows-x64.msi` et `DokKodi-Remote-android-universal.apk`.
 
-## Troubleshooting
+## Règles
 
-Hit a problem and solved it? Add a Markdown file under
-[`docs/troubleshooting/`](docs/troubleshooting/), in a subfolder per area,
-with the **Error** (what you saw), **Occurrences** (dates, environment),
-**Cause** and **Solution**, written for someone who wasn't there. Same cause
-as an existing entry? Add an occurrence to it instead. See
-[`nix/disk-space.md`](docs/troubleshooting/nix/disk-space.md) for an example.
+### Documentation
+
+#### Mise à jour
+
+Avant de merge chaque PR, le contributeur se doit de mettre à jour la documentation afin qu'elle reflète le code.
+
+#### Langue
+
+Toute la documentation est rédigée en **français**, la langue de l'équipe :
+les fichiers Markdown du dépôt (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`,
+`docs/`, …) et le modèle de PR. Le code, les messages de
+commit et les titres de PR restent en anglais. Les nouveaux commentaires
+dans le code sont en français ; les commentaires existants en anglais restent
+tels quels.
+
+## Dépannage
+
+Un problème rencontré et résolu ? Ajouter un fichier Markdown sous
+[`docs/troubleshooting/`](docs/troubleshooting/), dans un sous-dossier par
+domaine, avec l'**Erreur** (ce que vous avez vu), les **Occurrences** (dates,
+environnement), la **Cause** et la **Solution**, rédigé pour quelqu'un qui
+n'était pas là. Même cause qu'une entrée existante ? Y ajouter plutôt une
+occurrence. Voir [`nix/disk-space.md`](docs/troubleshooting/nix/disk-space.md)
+pour un exemple.
