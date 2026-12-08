@@ -6,6 +6,7 @@ import { SourcesPanel } from "./plugins/SourcesPanel";
 import { Slot } from "./plugins/ui/Slot";
 import { usePlugins } from "./plugins/usePlugins";
 import { PairingQRCode } from "@/components/PairingQRCode";
+import { VideoPlayer } from "./player/VideoPlayer";
 
 // The active theme chooses how many columns the home screen has.
 const HOME_COLUMNS = {
@@ -42,6 +43,7 @@ export default function App() {
         <Slot name="home.top" className="flex flex-col gap-3" />
         <Slot name="home.main" className={HOME_COLUMNS[plugins.activeTheme?.homeLayout ?? "grid"]} />
         <Slot name="home.bottom" className="flex flex-col gap-3" />
+        <VideoPlayer />
         <NowPlaying />
         <SourcesPanel installed={plugins.installed} />
         <PluginsPanel plugins={plugins} />
