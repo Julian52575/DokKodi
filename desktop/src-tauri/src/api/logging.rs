@@ -14,11 +14,14 @@ use axum::{
     middleware::Next,
     response::Response,
 };
-use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter, Layer as _};
+use tracing_subscriber::{filter::filter_fn, fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter, Layer as _};
 
 const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_FILES: usize = 5;
 const FILE_NAME: &str = "http.log";
+
+/// Events from this module go to the log folder only; the terminal gets the "listening on" lines.
+const FILE_ONLY: &str = module_path!();
 
 /// Writes to `http.log`; past `max_bytes` it shifts `http.log.N` to `.N+1` and drops the last.
 pub struct RotatingFile {
@@ -68,7 +71,7 @@ impl Write for RotatingFile {
     }
 }
 
-/// Console (readable) + log dir (JSON). RUST_LOG overrides the default level.
+/// Console (readable, startup lines only) + log dir (JSON, everything). RUST_LOG overrides the default level.
 pub fn init(log_dir: &Path) {
     let filter = || EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     let file_layer = match RotatingFile::open(log_dir, MAX_FILE_BYTES, MAX_FILES) {
@@ -79,9 +82,13 @@ pub fn init(log_dir: &Path) {
         }
     };
     let _ = tracing_subscriber::registry()
-        .with(fmt::layer().with_filter(filter()))
+        .with(fmt::layer().with_filter(filter()).with_filter(filter_fn(|m| m.target() != FILE_ONLY)))
         .with(file_layer)
         .try_init();
+}
+
+pub fn server_stopped(server: &'static str, e: &dyn std::fmt::Display) {
+    tracing::error!(server.name = server, error.r#type = %e, "{server} server stopped: {e}");
 }
 
 /// One event per request; 5xx are errors, 4xx warnings. Logs the path only, never the query.
