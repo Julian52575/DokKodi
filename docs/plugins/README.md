@@ -266,16 +266,24 @@ See `plugins/meteo` (icon top-left + card + offline cache) and `plugins/horloge`
 | Accept | the accepted permissions and hosts are saved; the plugin starts |
 | Disable | the consent is withdrawn and the worker is terminated |
 | Theme | no consent, nothing runs: *Utiliser* applies it, uninstalling the active one restores the default |
+<<<<<<< HEAD
 | Update | install the new `.epkg`; see the rule above. Only this plugin restarts |
+=======
+| Update | install the new `.epkg`; see the rule above |
+>>>>>>> 5b60dddda164bfdd95dfe3ddbea467ccf1d62fd3
 | Uninstall | worker stopped, folder, consent, settings and stored data deleted |
 
 The app pings every plugin every 2 s. A plugin that misses 3 pings in a row (a
 `while (true) {}` anywhere in its code, even when nobody called it) gets its worker
 terminated and its UI erased; the app keeps running and shows a message. The ping count
+<<<<<<< HEAD
 does not depend on the clock, so a sleeping laptop kills nothing. Enabling, disabling, updating or removing a plugin touches **only that plugin**: the others keep
 running, with their UI and their state, and are never reloaded. A plugin that crashed is not
 restarted by an unrelated change; activating it again, or installing a new version, retries it.
 A hook that takes more
+=======
+does not depend on the clock, so a sleeping laptop kills nothing. A hook that takes more
+>>>>>>> 5b60dddda164bfdd95dfe3ddbea467ccf1d62fd3
 than **10 s** (a slow network, say) only fails that call: the plugin keeps running.
 
 ## Plugins shipped in `plugins/`

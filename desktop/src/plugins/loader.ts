@@ -6,12 +6,15 @@ import type { PlaybackEvent } from "./services";
 import { parseManifest, type Installed, type Manifest, type Permission, type Slot } from "./types";
 
 export const running = new Map<string, Plugin>();
+<<<<<<< HEAD
 // What each running plugin was started from (manifest + code): a change means it must restart.
 const signatures = new Map<string, string>();
 // Plugins that crashed. An unrelated reload does not restart them (they would crash again and
 // repeat the message); acting on them (activate, update, uninstall) gives them another chance.
 const failed = new Set<string>();
 const signature = (m: Manifest, code: string) => `${JSON.stringify(m)}\u0000${code}`;
+=======
+>>>>>>> 5b60dddda164bfdd95dfe3ddbea467ccf1d62fd3
 
 // ───────── consent: what the user accepted for each plugin ─────────
 type Grant = { permissions: Permission[]; hosts: string[]; slots: Slot[] };
@@ -42,6 +45,7 @@ export function isApproved(m: Manifest): boolean {
 }
 
 export function accept(m: Manifest) {
+<<<<<<< HEAD
   failed.delete(m.id); // the user acts on it: give it another chance
   const grant: Grant = { permissions: m.permissions, hosts: m.network?.hosts ?? [], slots: m.slots ?? [] };
   localStorage.setItem(grantKey(m.id), JSON.stringify(grant));
@@ -50,6 +54,12 @@ export function deny(id: string) {
   failed.delete(id);
   localStorage.removeItem(grantKey(id));
 }
+=======
+  const grant: Grant = { permissions: m.permissions, hosts: m.network?.hosts ?? [], slots: m.slots ?? [] };
+  localStorage.setItem(grantKey(m.id), JSON.stringify(grant));
+}
+export const deny = (id: string) => localStorage.removeItem(grantKey(id));
+>>>>>>> 5b60dddda164bfdd95dfe3ddbea467ccf1d62fd3
 
 export type Status = "running" | "needs-approval" | "stopped";
 export const statusOf = (m: Manifest): Status =>
@@ -70,11 +80,15 @@ export async function listInstalled(): Promise<Installed[]> {
 }
 
 /** Installs a .epkg file (without running it). Returns its manifest. */
+<<<<<<< HEAD
 export async function installFile(path: string): Promise<Manifest> {
   const manifest = parseManifest(await invoke("install_plugin", { path }));
   failed.delete(manifest.id); // a new version may fix what crashed
   return manifest;
 }
+=======
+export const installFile = async (path: string): Promise<Manifest> => parseManifest(await invoke("install_plugin", { path }));
+>>>>>>> 5b60dddda164bfdd95dfe3ddbea467ccf1d62fd3
 
 /** Picks a .epkg and installs it. Returns its manifest, or null if cancelled. */
 export async function pickAndInstall(): Promise<Manifest | null> {
@@ -103,8 +117,11 @@ export async function pickCatalog(): Promise<CatalogEntry[] | null> {
 export async function uninstall(id: string) {
   running.get(id)?.stop();
   running.delete(id);
+<<<<<<< HEAD
   signatures.delete(id);
   failed.delete(id);
+=======
+>>>>>>> 5b60dddda164bfdd95dfe3ddbea467ccf1d62fd3
   await invoke("uninstall_plugin", { id });
   deny(id);
   const prefix = `plugin:${id}:`;
@@ -117,12 +134,16 @@ export async function uninstall(id: string) {
 export function stopAll(why = "arrêtée") {
   running.forEach((p) => p.stop(why));
   running.clear();
+<<<<<<< HEAD
   signatures.clear();
   failed.clear();
+=======
+>>>>>>> 5b60dddda164bfdd95dfe3ddbea467ccf1d62fd3
 }
 
 type CrashHandler = (id: string, why: string) => void;
 
+<<<<<<< HEAD
 /** Brings the running plugins in line with the disk and the consent, touching only what changed. */
 async function reconcile(onCrash: CrashHandler): Promise<Installed[]> {
   const list = await listInstalled();
@@ -154,11 +175,27 @@ async function reconcile(onCrash: CrashHandler): Promise<Installed[]> {
     } catch (e) {
       failed.add(id);
       onCrash(id, e instanceof Error ? e.message : String(e));
+=======
+async function doLoadAll(onCrash: CrashHandler): Promise<Installed[]> {
+  stopAll("rechargement");
+  const list = await listInstalled();
+  for (const { manifest, code } of list) {
+    if (manifest.type === "theme" || !isApproved(manifest)) continue; // a theme is data, nothing runs
+    try {
+      const plugin = new Plugin(manifest, code, manifest.permissions, (id, why) => {
+        running.delete(id);
+        onCrash(id, why);
+      });
+      running.set(manifest.id, plugin);
+    } catch (e) {
+      onCrash(manifest.id, e instanceof Error ? e.message : String(e));
+>>>>>>> 5b60dddda164bfdd95dfe3ddbea467ccf1d62fd3
     }
   }
   return list;
 }
 
+<<<<<<< HEAD
 // Two syncs at once (React StrictMode, double click) would start a plugin twice: run them one by one.
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -169,6 +206,14 @@ let queue: Promise<unknown> = Promise.resolve();
  */
 export function loadAll(onCrash: CrashHandler): Promise<Installed[]> {
   const run = queue.then(() => reconcile(onCrash));
+=======
+// Two reloads at once (React StrictMode, double click) would leak workers: run them one by one.
+let queue: Promise<unknown> = Promise.resolve();
+
+/** (Re)starts every plugin whose permissions were accepted. Returns what is installed. */
+export function loadAll(onCrash: CrashHandler): Promise<Installed[]> {
+  const run = queue.then(() => doLoadAll(onCrash));
+>>>>>>> 5b60dddda164bfdd95dfe3ddbea467ccf1d62fd3
   queue = run.catch(() => undefined);
   return run;
 }
