@@ -207,6 +207,7 @@ justfile                               project commands
 scripts/apply-governance.sh            applies the repository settings
 scripts/pack_plugins.py                zips each plugins/<name>/ into an .epkg
 release-please-config.json, .release-please-manifest.json
+docs/desktop/                          desktop HTTP servers: pairing API and media server
 docs/plugins/                          plugin developer guide and security model
 docs/troubleshooting/                  incident log, one subfolder per area
 CONTRIBUTING.md, AGENTS.md
