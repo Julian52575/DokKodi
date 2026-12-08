@@ -12,13 +12,16 @@ import {
   type MediaSource,
 } from "./mediaSources";
 
+/** The dev NAS (`just nas-up`). */
+const DEFAULT_ADDRESS = "http://127.0.0.1:8200";
+
 const message = (e: unknown) => (e instanceof SourceError ? e.message : "Erreur inattendue.");
 
 /** Media sources the user adds (a NAS's DLNA server), their catalog, and the player. Files come through the loopback media server: WebKitGTK cannot play asset:// URLs. */
 export function VideoPlayer() {
   const [base, setBase] = useState<string | null>(null);
   const [sources, setSources] = useState<MediaSource[]>([]);
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(DEFAULT_ADDRESS);
   const [adding, setAdding] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [selected, setSelected] = useState<MediaSource | null>(null);
@@ -112,7 +115,7 @@ export function VideoPlayer() {
           <input
             value={address}
             onChange={(e) => setAddress(e.target.value)}
-            placeholder="Adresse du NAS (DLNA), ex. 192.168.1.20:8200"
+            placeholder="Adresse du NAS (DLNA), ex. http://192.168.1.20:8200"
             className="h-11 w-full rounded-lg border bg-background px-3 outline-none focus-visible:ring-4 focus-visible:ring-ring"
           />
         </label>
