@@ -1,36 +1,86 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { VideoPlayer, type MediaEntry } from "./VideoPlayer";
+import { VideoPlayer } from "./VideoPlayer";
+import type { MediaEntry, MediaSource } from "./mediaSources";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
-const catalog: MediaEntry[] = [
-  { id: "gumball-1", title: "Gumball 1", subtitles: [] },
-  { id: "mrbeast-games", title: "MrBeast Games", subtitles: [{ id: "mrbeast-games-fr-vtt", lang: "fr", label: "Français" }] },
+const BASE = "http://127.0.0.1:5555";
+const nas: MediaSource = { id: "s1", name: "DokKodi NAS", address: "10.0.0.2:8200", kind: "dlna", mediaCount: 2 };
+const media: MediaEntry[] = [
+  { id: "64$1", title: "Gumball 1", kind: "video", mime: "video/x-matroska" },
+  { id: "64$2", title: "MrBeast Games", kind: "video", mime: "video/webm" },
 ];
 
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+/** The media server's routes; `refuse` makes POST /sources fail with that code. */
+function server({ known = [] as MediaSource[], refuse = "" } = {}) {
+  return vi.fn(async (url: string, init?: RequestInit) => {
+    const path = url.replace(BASE, "");
+    if (path === "/sources" && init?.method === "POST") {
+      return refuse ? json({ error: refuse, detail: "" }, 422) : json(nas, 201);
+    }
+    if (path === "/sources") return json(known);
+    if (path === "/sources/s1/media") return json(media);
+    if (path === "/sources/s1" && init?.method === "DELETE") return new Response(null, { status: 204 });
+    return json({ error: "unknown_source" }, 404);
+  });
+}
+
 beforeEach(() => {
+  localStorage.clear();
   vi.mocked(invoke).mockResolvedValue({ apiPort: 4242, mediaPort: 5555 });
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(catalog))));
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it("plays the chosen media from the media server, with its subtitles", async () => {
-  const { container } = render(<VideoPlayer />);
-  await userEvent.click(await screen.findByRole("button", { name: "MrBeast Games" }));
+async function addNas(user = userEvent.setup()) {
+  await user.type(await screen.findByLabelText("Adresse du serveur de médias"), "10.0.0.2:8200");
+  await user.click(screen.getByRole("button", { name: "Ajouter la source" }));
+  return user;
+}
 
-  expect(fetch).toHaveBeenCalledWith("http://127.0.0.1:5555/media");
-  const video = container.querySelector("video")!;
-  expect(video.getAttribute("src")).toBe("http://127.0.0.1:5555/media/mrbeast-games");
-  const track = video.querySelector("track")!;
-  expect(track.getAttribute("src")).toBe("http://127.0.0.1:5555/media/mrbeast-games-fr-vtt");
-  expect(track.getAttribute("srclang")).toBe("fr");
+it("adds a NAS, confirms it, lists its media and plays one", async () => {
+  vi.stubGlobal("fetch", server());
+  const { container } = render(<VideoPlayer />);
+  const user = await addNas();
+
+  expect(await screen.findByRole("status")).toHaveTextContent("serveur DLNA valide, 2 média(s)");
+  expect(fetch).toHaveBeenCalledWith(`${BASE}/sources`, expect.objectContaining({ method: "POST", body: '{"address":"10.0.0.2:8200"}' }));
+  await user.click(await screen.findByRole("button", { name: /MrBeast Games/ }));
+
+  expect(container.querySelector("video")!.getAttribute("src")).toBe(`${BASE}/sources/s1/media/64%242`);
+  expect(JSON.parse(localStorage.getItem("dokkodi.sources")!)).toEqual(["10.0.0.2:8200"]);
+});
+
+it("explains why a source is refused and does not keep it", async () => {
+  vi.stubGlobal("fetch", server({ refuse: "not_media_server" }));
+  render(<VideoPlayer />);
+  await addNas();
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("n'est pas un serveur de médias");
+  expect(screen.queryByRole("list", { name: "Sources" })).toBeNull();
+  expect(localStorage.getItem("dokkodi.sources")).toBeNull();
+});
+
+it("adds the saved sources again at startup, and forgets a removed one", async () => {
+  localStorage.setItem("dokkodi.sources", JSON.stringify(["10.0.0.2:8200"]));
+  vi.stubGlobal("fetch", server());
+  const user = userEvent.setup();
+  render(<VideoPlayer />);
+
+  const list = await screen.findByRole("list", { name: "Sources" });
+  expect(within(list).getByRole("button", { name: "DokKodi NAS" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Retirer DokKodi NAS" }));
+
+  expect(screen.queryByRole("list", { name: "Sources" })).toBeNull();
+  expect(JSON.parse(localStorage.getItem("dokkodi.sources")!)).toEqual([]);
 });
 
 it("says so when the media server cannot be reached", async () => {
-  vi.mocked(fetch).mockRejectedValue(new TypeError("offline"));
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
   render(<VideoPlayer />);
   expect(await screen.findByRole("alert")).toHaveTextContent("serveur de médias");
 });
