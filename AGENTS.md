@@ -14,7 +14,7 @@ modification ; ils font foi. Les règles strictes :
   configurée ; le hook `commit-msg` rejette tout le reste.
 - La liste des types de commit existe à la fois dans
   `.githooks/check-conventional-commit-msg` et
-  `.github/workflows/check-conventional-commit-pr-title.yml` ; les garder
+  `.github/workflows/check-contributing-rules.yml` ; les garder
   identiques. Les labels posés par les workflows (`openssf`, `auto-update`) ne
   s'ajoutent pas à la main ; décrire tout nouveau label dans CONTRIBUTING.md.
 - **Lier l'issue** qu'une PR résout (`Closes #NNN` dans la description).

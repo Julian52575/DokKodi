@@ -101,8 +101,8 @@ Sur une PR, seuls les jobs dont les fichiers ont changé tournent ;
 | `dependencies-audit` | un `package-lock.json` ou `Cargo.lock` | mettre à jour la dépendance |
 
 Aussi sur chaque PR : `conventional-title` (indicatif : le titre est-il un
-Conventional Commit ?), les jobs de `check-contributing-rules`, un par règle et
-non bloquants (`linked-issue`, `sign-off`, `docs-updated`), et le `ci-sast-required` optionnel (CodeQL, SonarQube ;
+Conventional Commit ?), `sign-off` (indicatif : chaque commit a-t-il un
+`Signed-off-by` ?), et le `ci-sast-required` optionnel (CodeQL, SonarQube ;
 voir [`.sast/README.md`](.sast/README.md)).
 
 Avant d'ouvrir : issue liée, titre en Conventional Commit, branche rebasée,

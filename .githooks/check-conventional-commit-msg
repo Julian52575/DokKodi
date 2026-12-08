@@ -6,7 +6,7 @@
 # once `core.hooksPath` points at `.githooks/` (the flake shellHook does this
 # on `nix develop`). Local feedback only -- `git commit --no-verify` skips it.
 # The gate that actually protects `main` is the PR-title check in
-# .github/workflows/check-conventional-commit-pr-title.yml, and the two are
+# .github/workflows/check-contributing-rules.yml, and the two are
 # kept rule-for-rule identical.
 set -euo pipefail
 
@@ -49,7 +49,7 @@ if [[ ! "$header" =~ ^(${types})(\([^()]+\))?!?:\ .+ ]]; then
 fi
 
 # Everything after the "<type>...: " prefix. These two checks mirror
-# check-conventional-commit-pr-title.yml's subjectPattern
+# check-contributing-rules.yml's conventional-title subjectPattern
 # (^(?![A-Z])(?!.*\.$).+$) exactly, so the local hook and the CI gate accept
 # and reject the same strings.
 subject="${header#*: }"
