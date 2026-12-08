@@ -52,7 +52,9 @@ pub async fn start_media(listener: std::net::TcpListener) -> Result<(), BoxError
         .route("/media", get(super::media::list))
         .route("/media/{id}", get(super::media::serve))
         .layer(cors());
-    axum::serve(TcpListener::from_std(listener)?, app).await?;
+    let listener = TcpListener::from_std(listener)?;
+    println!("DokKodi media server listening on http://{}/media", listener.local_addr()?);
+    axum::serve(listener, app).await?;
     Ok(())
 }
 
