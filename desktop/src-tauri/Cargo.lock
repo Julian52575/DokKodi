@@ -956,6 +956,7 @@ dependencies = [
  "tower",
  "tower-http 0.7.1",
  "uuid",
+ "webkit2gtk",
  "zip",
 ]
 
