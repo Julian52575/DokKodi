@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import {
   addSource,
   listMedia,
+  listSources,
   mediaBase,
   mediaUrl,
   removeSource,
@@ -73,6 +74,8 @@ export function VideoPlayer() {
       void select(source);
     } catch (e) {
       setFeedback({ ok: false, text: message(e) });
+      // The server has it, so the list here is stale: show it again.
+      if (e instanceof SourceError && e.code === "already_added") setSources(await listSources().catch(() => sources));
     } finally {
       setAdding(false);
     }
