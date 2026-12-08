@@ -83,21 +83,21 @@ jobs:
             exit 1
           fi
 
-  sign-off:
+  docs-updated:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
         with:
           egress-policy: audit
-      - name: Every commit is signed off
+      - name: Docs change along with code
         run: |
-          bad=$(gh api --paginate "repos/$REPO/pulls/$PR/commits" \
-            --jq '.[] | select(.commit.message | test("(?m)^Signed-off-by: ") | not) | .sha[0:7]' | xargs)
-          if [ -z "$bad" ]; then
-            echo "✅ tous les commits ont un \`Signed-off-by\`" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::error title=Sign-off::commits sans Signed-off-by : $bad (git commit -s)"
-            echo "❌ commits sans \`Signed-off-by\` : $bad (\`git commit -s\`)" >> "$GITHUB_STEP_SUMMARY"
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+          code=$(grep -vE '\.md$|^docs/|^\.github/' <<<"$files" || true)
+          docs=$(grep -E '\.md$' <<<"$files" || true)
+          if [ -n "$code" ] && [ -z "$docs" ]; then
+            echo "::error title=Documentation::du code change sans aucun fichier Markdown modifié"
+            echo "❌ du code change sans aucun fichier Markdown modifié ; mettre à jour la doc" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+          echo "✅ rien à signaler" >> "$GITHUB_STEP_SUMMARY"
