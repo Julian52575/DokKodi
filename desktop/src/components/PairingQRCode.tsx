@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
+import { invoke } from "@tauri-apps/api/core";
 
 interface PairingPayload {
   type: string;
@@ -21,8 +22,10 @@ export function PairingQRCode() {
       setLoading(true);
       setError(null);
 
+      const info = await invoke<{ apiPort: number } | null>("server_info");
+      if (!info) throw new Error("serveur non démarré");
       const response = await fetch(
-        "http://127.0.0.1:4242/api/v1/pairing/session",
+        `http://127.0.0.1:${info.apiPort}/api/v1/pairing/session`,
         { method: "POST" }
       );
 

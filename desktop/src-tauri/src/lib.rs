@@ -6,9 +6,18 @@ mod core;
 pub fn run() {
     tauri::Builder::default()
         .setup(|_app| {
+            api::config::load_dotenv();
+            let api_port = api::config::api_port();
+            let media = api::server::bind_media()?;
+            api::config::set_info(api::config::ServerInfo { api_port, media_port: media.local_addr()?.port() });
             tauri::async_runtime::spawn(async move {
-                if let Err(e) = api::server::start_server().await {
-                    eprintln!("Failed to start server: {}", e);
+                if let Err(e) = api::server::start_api(api_port).await {
+                    eprintln!("API server stopped: {e}");
+                }
+            });
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = api::server::start_media(media).await {
+                    eprintln!("Media server stopped: {e}");
                 }
             });
             Ok(())
@@ -21,7 +30,8 @@ pub fn run() {
             plugins::list_plugins,
             plugins::install_plugin,
             plugins::uninstall_plugin,
-            plugins::list_catalog
+            plugins::list_catalog,
+            api::config::server_info
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
