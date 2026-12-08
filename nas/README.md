@@ -1,50 +1,50 @@
-# Local NAS
+# NAS local
 
-A throwaway NAS for local development. One Alpine container serves the
-`nas/assets/` folder over **SMB**, **NFS** and **DLNA**, so the apps can be
-tested against real network shares.
+Un NAS jetable pour le développement local. Un conteneur Alpine sert le
+dossier `nas/assets/` en **SMB**, **NFS** et **DLNA**, pour tester les apps
+sur de vrais partages réseau.
 
-## Getting Started
+## Démarrage
 
-Requires Docker and `just` (both come with `nix develop` / your setup).
-
-```bash
-cp .env.example .env   # once; sets NAS_PORT
-just nas-up            # build the image and start the NAS
-```
-
-`nas-up` prints the endpoints. On the host:
-
-| Protocol | Address                                                           |
-| -------- | ----------------------------------------------------------------- |
-| SMB      | `smb://localhost:1445/assets` (guest, no password)                |
-| NFS      | `localhost:/srv/assets`, mount with `-o nfsvers=3,tcp,port=2049,mountport=2049` |
-| DLNA     | `http://127.0.0.1:8200` (`NAS_PORT`; use the IP, not `localhost`) |
-
-In the desktop app, the *Vidéos* section suggests `http://127.0.0.1:8200` as
-source address: click *Ajouter la source* to browse and play the NAS through
-DLNA. SMB and NFS are not read by the app yet.
-
-Other recipes:
+Nécessite Docker et `just` (fournis par `nix develop` ou votre installation).
 
 ```bash
-just nas-down   # stop the container
-just nas-rm     # remove the container and image (assets are kept)
+cp .env.example .env   # une fois ; définit NAS_PORT
+just nas-up            # construit l'image et démarre le NAS
 ```
 
-## Assets
+`nas-up` affiche les adresses. Depuis l'hôte :
 
-`nas/assets/` is **git-ignored** and bind-mounted into the container, so files
-you add or delete on the host show up immediately.
+| Protocole | Adresse                                                           |
+| --------- | ----------------------------------------------------------------- |
+| SMB       | `smb://localhost:1445/assets` (invité, sans mot de passe)         |
+| NFS       | `localhost:/srv/assets`, monter avec `-o nfsvers=3,tcp,port=2049,mountport=2049` |
+| DLNA      | `http://127.0.0.1:8200` (`NAS_PORT` ; utiliser l'IP, pas `localhost`) |
 
-Git tracks only the folder structure (a `.gitkeep` in each leaf folder), so the
-layout exists without unpacking anything. `nas/assets.tar.zst` is the tracked
-copy of the sample assets. When `nas/assets/` has no files besides `.gitkeep`,
-the container extracts it on start. Existing
-files are never overwritten. To start from scratch, delete the files (keep the `.gitkeep`s) and run
-`just nas-up` again.
+Dans l'app desktop, la section *Vidéos* propose `http://127.0.0.1:8200` comme
+adresse de source : cliquer sur *Ajouter la source* pour parcourir et lire le
+NAS en DLNA. L'app ne lit pas encore SMB ni NFS.
 
-To refresh the archive after changing the assets:
+Autres recettes :
+
+```bash
+just nas-down   # arrête le conteneur
+just nas-rm     # supprime le conteneur et l'image (les fichiers sont gardés)
+```
+
+## Fichiers
+
+`nas/assets/` est **ignoré par git** et monté dans le conteneur : les fichiers
+ajoutés ou supprimés sur l'hôte apparaissent aussitôt.
+
+Git ne suit que l'arborescence (un `.gitkeep` dans chaque dossier final) : elle
+existe sans rien décompresser. `nas/assets.tar.zst` est la copie suivie des
+fichiers d'exemple. Quand `nas/assets/` ne contient que des `.gitkeep`, le
+conteneur l'extrait au démarrage. Les fichiers existants ne sont jamais
+écrasés. Pour repartir de zéro, supprimer les fichiers (garder les `.gitkeep`)
+et relancer `just nas-up`.
+
+Pour mettre l'archive à jour après avoir modifié les fichiers :
 
 ```bash
 tar -C nas/assets -c . | zstd -19 -o nas/assets.tar.zst
@@ -52,6 +52,6 @@ tar -C nas/assets -c . | zstd -19 -o nas/assets.tar.zst
 
 ## Notes
 
-- SMB is published on `1445` because the host often owns `445`. NFS uses `2049`.
-- DLNA auto-discovery does not cross Docker's bridge network; enter the address
-  in the client by hand.
+- SMB est publié sur `1445` car l'hôte occupe souvent `445`. NFS utilise `2049`.
+- La découverte automatique DLNA ne traverse pas le réseau bridge de Docker :
+  saisir l'adresse à la main dans le client.
