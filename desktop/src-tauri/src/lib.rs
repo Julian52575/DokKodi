@@ -1,8 +1,18 @@
 mod plugins;
+mod api;
+mod core;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|_app| {
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = api::server::start_server().await {
+                    eprintln!("Failed to start server: {}", e);
+                }
+            });
+            Ok(())
+        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
