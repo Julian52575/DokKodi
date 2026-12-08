@@ -16,7 +16,15 @@
             (if system == "x86_64-darwin" then null else nixpkgs-unstable.legacyPackages.${system}));
     in
     {
-      devShells = forAllSystems (pkgs: unstable: {
+      devShells = forAllSystems (pkgs: unstable:
+        let
+          gstPlugins = pkgs.lib.optionals pkgs.stdenv.isLinux (with pkgs.gst_all_1; [
+            gst-plugins-base
+            gst-plugins-good
+            gst-plugins-bad
+            gst-libav
+          ]);
+        in {
         default = pkgs.mkShell {
           # Pinned tools first, so they win on PATH over any nixpkgs copy.
           packages = import ./nix/tools.nix { inherit pkgs unstable; } ++ (with pkgs; [
@@ -29,7 +37,11 @@
             librsvg
             glib
             openssl
-          ]);
+          ] ++ gstPlugins);
+
+          # WebKitGTK loads these at runtime to play <video>; without them nothing plays.
+          GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.optionalString pkgs.stdenv.isLinux
+            (pkgs.lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" gstPlugins);
 
           # The Tauri binary links GTK and WebKit dynamically; point the loader
           # at them so `cargo run` works on hosts that are not NixOS.
