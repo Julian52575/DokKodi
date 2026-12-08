@@ -101,3 +101,31 @@ jobs:
             exit 1
           fi
           echo "✅ rien à signaler" >> "$GITHUB_STEP_SUMMARY"
+
+  docs-links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      # Les liens relatifs se résolvent contre les fichiers de la PR.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: List changed Markdown files
+        id: files
+        run: |
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" \
+            --jq '.[] | select(.status != "removed") | .filename | select(endswith(".md"))' | xargs)
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+      - if: steps.files.outputs.files != ''
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          # --include-fragments vérifie aussi les ancres comme #2-branche-et-commits.
+          # .readme-badges/ n'arrive sur main qu'avec la PR openssf-update.
+          args: >-
+            --no-progress --include-fragments
+            --exclude '\.readme-badges/'
+            ${{ steps.files.outputs.files }}
+          fail: true

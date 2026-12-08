@@ -103,7 +103,8 @@ Sur une PR, seuls les jobs dont les fichiers ont changé tournent ;
 Aussi sur chaque PR : `conventional-title` (indicatif : le titre est-il un
 Conventional Commit ?), `pr-body` (indicatif : la PR a-t-elle une
 description ?), `docs-updated` (indicatif : du code change-t-il
-sans aucun fichier Markdown ?), et le `ci-sast-required` optionnel (CodeQL, SonarQube ;
+sans aucun fichier Markdown ?), `docs-links` (indicatif : les liens des fichiers
+Markdown modifiés fonctionnent-ils ?), et le `ci-sast-required` optionnel (CodeQL, SonarQube ;
 voir [`.sast/README.md`](.sast/README.md)).
 
 Avant d'ouvrir : issue liée, titre en Conventional Commit, branche rebasée,
