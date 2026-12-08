@@ -60,3 +60,4 @@ strip = true
 [target.'cfg(target_os = "linux")'.dependencies]
 # Same version as Tauri's, to watch the web process (see webview_guard.rs).
 webkit2gtk = "2.0.2"
+libc = "0.2"

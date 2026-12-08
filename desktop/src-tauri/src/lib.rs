@@ -5,6 +5,7 @@ mod webview_guard;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    webview_guard::skip_core_dumps();
     tauri::Builder::default()
         .setup(|app| {
             use tauri::Manager;
