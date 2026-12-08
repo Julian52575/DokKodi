@@ -1,0 +1,149 @@
+name: check-contributing-rules
+
+# Une règle de CONTRIBUTING.md par job, pour qu'un échec nomme la règle.
+# Indicatif : aucun de ces checks n'est requis par le ruleset, la fusion n'est
+# donc jamais bloquée. L'historique linéaire est imposé par le ruleset.
+# `pull_request` et non `pull_request_target` : aucun code de la PR n'est
+# récupéré, seule l'API GitHub est lue.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  REPO: ${{ github.repository }}
+  PR: ${{ github.event.pull_request.number }}
+  # Règles en vigueur sur la branche cible, pas celles modifiées par la PR.
+  RULES: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.event.pull_request.base.ref }}/CONTRIBUTING.md
+
+jobs:
+  # Règle pour règle identique au hook local .githooks/check-conventional-commit-msg.
+  conventional-title:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+
+      - uses: amannn/action-semantic-pull-request@48f256284bd46cdaab1048c3721360e808335d50 # v6.1.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # Defaults to the Conventional Commits set; listed here to make the
+          # allowed types visible and easy to trim.
+          types: |
+            feat
+            fix
+            docs
+            style
+            refactor
+            perf
+            test
+            build
+            ci
+            chore
+            revert
+          # Forbid a capitalised first word and a trailing period in the
+          # subject. The local hook applies this exact pattern to the same
+          # substring.
+          subjectPattern: ^(?![A-Z])(?!.*\.$).+$
+          subjectPatternError: |
+            The subject "{subject}" is invalid: it must start lower-case and
+            must not end with a period.
+          # If the PR has a single commit, GitHub squashes using that commit
+          # message rather than the PR title -- validate it too.
+          validateSingleCommit: true
+      - name: Link the rule
+        if: always()
+        run: |
+          echo "📖 Règle : [CONTRIBUTING.md#2-branche-et-commits]($RULES#2-branche-et-commits)" >> "$GITHUB_STEP_SUMMARY"
+
+  pr-body:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - name: PR has a body
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # Les commentaires HTML du modèle ne comptent pas comme contenu.
+          text=$(perl -0pe 's/<!--.*?-->//gs' <<<"$PR_BODY" | tr -d '[:space:]')
+          if [ -n "$text" ]; then
+            echo "✅ la PR a une description" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error title=Description de PR::la PR n'a pas de description ; remplir le modèle"
+            echo "❌ la PR n'a pas de description ; remplir le modèle" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Link the rule
+        if: always()
+        run: |
+          echo "📖 Règle : [CONTRIBUTING.md#3-pull-request]($RULES#3-pull-request)" >> "$GITHUB_STEP_SUMMARY"
+
+  docs-updated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - name: Docs change along with code
+        run: |
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+          code=$(grep -vE '\.md$|^docs/|^\.github/' <<<"$files" || true)
+          docs=$(grep -E '\.md$' <<<"$files" || true)
+          if [ -n "$code" ] && [ -z "$docs" ]; then
+            echo "::error title=Documentation::du code change sans aucun fichier Markdown modifié"
+            echo "❌ du code change sans aucun fichier Markdown modifié ; mettre à jour la doc" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "✅ rien à signaler" >> "$GITHUB_STEP_SUMMARY"
+      - name: Link the rule
+        if: always()
+        run: |
+          echo "📖 Règle : [CONTRIBUTING.md#mise-à-jour]($RULES#mise-à-jour)" >> "$GITHUB_STEP_SUMMARY"
+
+  docs-links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      # Les liens relatifs se résolvent contre les fichiers de la PR.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: List changed Markdown files
+        id: files
+        run: |
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" \
+            --jq '.[] | select(.status != "removed") | .filename | select(endswith(".md"))' | xargs)
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+      - if: steps.files.outputs.files != ''
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          # --include-fragments vérifie aussi les ancres comme #2-branche-et-commits.
+          # .readme-badges/ n'arrive sur main qu'avec la PR openssf-update.
+          args: >-
+            --no-progress --include-fragments
+            --exclude '\.readme-badges/'
+            ${{ steps.files.outputs.files }}
+          fail: true
+      - name: Link the rule
+        if: always()
+        run: |
+          echo "📖 Règle : [CONTRIBUTING.md#documentation]($RULES#documentation)" >> "$GITHUB_STEP_SUMMARY"

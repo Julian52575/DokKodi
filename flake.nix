@@ -116,7 +116,7 @@
             # (git's default .git/hooks/ is not version-controlled); it execs
             # `.githooks/check-conventional-commit-msg`. Local feedback only --
             # the enforced gate is the PR-title check in
-            # .github/workflows/check-conventional-commit-pr-title.yml.
+            # .github/workflows/check-contributing-rules.yml.
             if git rev-parse --is-inside-work-tree >/dev/null 2>&1 \
                && [ "$(git config --local core.hooksPath 2>/dev/null || true)" != ".githooks" ]; then
               git config --local core.hooksPath .githooks
