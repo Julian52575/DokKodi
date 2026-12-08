@@ -21,6 +21,10 @@ just nas-up            # build the image and start the NAS
 | NFS      | `localhost:/srv/assets`, mount with `-o nfsvers=3,tcp,port=2049,mountport=2049` |
 | DLNA     | `http://127.0.0.1:8200` (`NAS_PORT`; use the IP, not `localhost`) |
 
+In the desktop app, the *Vidéos* section suggests `http://127.0.0.1:8200` as
+source address: click *Ajouter la source* to browse and play the NAS through
+DLNA. SMB and NFS are not read by the app yet.
+
 Other recipes:
 
 ```bash
