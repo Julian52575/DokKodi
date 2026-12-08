@@ -1,0 +1,10 @@
+{
+  "id": "test.evil-loop",
+  "name": "Test: infinite loop",
+  "version": "1.0.0",
+  "author": "DokKodi",
+  "description": "Test plugin. Freezes on purpose: the app must stop it and keep running.",
+  "type": "widget",
+  "main": "main.js",
+  "permissions": []
+}

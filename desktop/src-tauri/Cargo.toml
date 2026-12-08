@@ -22,6 +22,10 @@ tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tauri-plugin-fs = "2.7"
+zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
+tauri-plugin-dialog = "2.8.4"
+tauri-plugin-http = "2.9.0"
 
 
 # Debug builds were 5 GB: keep line tables for backtraces, drop the rest.

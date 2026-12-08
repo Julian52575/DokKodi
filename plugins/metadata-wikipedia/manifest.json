@@ -1,0 +1,11 @@
+{
+  "id": "fr.monequipe.metadata-wikipedia",
+  "name": "Wikipédia (informations)",
+  "version": "1.0.0",
+  "author": "Équipe X",
+  "description": "Résumé et affiche d'un film depuis Wikipédia. Aucune clé d'API nécessaire.",
+  "type": "metadata",
+  "main": "main.js",
+  "permissions": ["network"],
+  "network": { "hosts": ["fr.wikipedia.org", "upload.wikimedia.org"] }
+}

@@ -1,29 +1,18 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
+mod plugins;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
+        .plugin(tauri_plugin_fs::init())
+        .invoke_handler(tauri::generate_handler![
+            plugins::list_plugins,
+            plugins::install_plugin,
+            plugins::uninstall_plugin,
+            plugins::list_catalog
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
-}
-
-#[cfg(test)]
-mod tests {
-    use super::greet;
-
-    #[test]
-    fn greet_names_the_caller() {
-        assert_eq!(greet("Ada"), "Hello, Ada! You've been greeted from Rust!");
-    }
-
-    #[test]
-    fn greet_accepts_an_empty_name() {
-        assert_eq!(greet(""), "Hello, ! You've been greeted from Rust!");
-    }
 }
