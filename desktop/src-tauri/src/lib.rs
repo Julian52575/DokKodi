@@ -5,11 +5,11 @@ mod webview_guard;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    webview_guard::skip_core_dumps();
+    api::config::load_dotenv();
+    webview_guard::set_core_dump_limit();
     tauri::Builder::default()
         .setup(|app| {
             webview_guard::exit_when_web_process_dies(app)?;
-            api::config::load_dotenv();
             let api_port = api::config::api_port();
             let media = api::server::bind_media()?;
             api::config::set_info(api::config::ServerInfo { api_port, media_port: media.local_addr()?.port() });
