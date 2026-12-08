@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
@@ -10,6 +10,13 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 
 import App from "./App";
+
+// Most tests drive the plugin panels, which live in the second section.
+function renderApp(section: "videos" | "extensions" = "extensions") {
+  const r = render(<App />);
+  if (section === "extensions") fireEvent.click(screen.getByRole("button", { name: "Extensions et appairage" }));
+  return r;
+}
 import { accept, stopAll } from "./plugins/loader";
 import type { Manifest } from "./plugins/types";
 import { createMemoryLibrary, createMemoryPlayer, getServices, setServices } from "./plugins/services";
@@ -81,16 +88,29 @@ afterEach(() => {
   delete document.documentElement.dataset.homeLayout;
 });
 
+describe("sections", () => {
+  it("opens on the videos and switches to the extensions and pairing", async () => {
+    render(<App />);
+    const videos = screen.getByRole("button", { name: "Vidéos" });
+    expect(videos).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("heading", { name: /extensions/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Extensions et appairage" }));
+    expect(videos).not.toHaveAttribute("aria-current");
+    expect(await screen.findByText("Aucune extension installée.")).toBeVisible();
+  });
+});
+
 describe("empty state", () => {
   it("says there is no extension", async () => {
-    render(<App />);
+    renderApp();
     expect(await screen.findByText("Aucune extension installée.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "DokKodi", level: 1 })).toBeInTheDocument();
   });
 
   it("reports a disk error instead of crashing", async () => {
     vi.mocked(invoke).mockRejectedValue(new Error("disque illisible"));
-    render(<App />);
+    renderApp();
     expect(await screen.findByText(/Impossible de charger les extensions : disque illisible/)).toBeInTheDocument();
   });
 });
@@ -99,7 +119,7 @@ describe("plugins draw where they asked to", () => {
   it("the weather plugin puts an icon top-left and a card on the home screen", async () => {
     disk = [meteo];
     accept(meteo.manifest);
-    render(<App />);
+    renderApp();
 
     const card = await screen.findByText("Paris : 12 °C");
     expect(within(screen.getByRole("main")).getByText("Paris : 12 °C")).toBe(card);
@@ -117,7 +137,7 @@ describe("plugins draw where they asked to", () => {
     disk = [meteo];
     accept(meteo.manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp("videos");
     await screen.findByText("Paris : 12 °C");
 
     vi.mocked(tauriFetch).mockImplementation(weather(20));
@@ -130,7 +150,7 @@ describe("plugins draw where they asked to", () => {
     disk = [meteo];
     accept(meteo.manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await screen.findByText("Paris : 12 °C");
 
     await user.click(screen.getByRole("button", { name: "Réglages" }));
@@ -151,7 +171,7 @@ describe("plugins draw where they asked to", () => {
     accept(meteo.manifest);
     localStorage.setItem("plugin:fr.monequipe.meteo:data:last", JSON.stringify({ place: "Paris", temp: 9, code: 61 }));
     vi.mocked(tauriFetch).mockRejectedValue(new Error("offline"));
-    render(<App />);
+    renderApp();
 
     expect(await screen.findByText("Paris : 9 °C")).toBeInTheDocument();
     expect(screen.getByText("Hors connexion : dernières données connues")).toBeInTheDocument();
@@ -162,7 +182,7 @@ describe("plugins draw where they asked to", () => {
     disk = [meteo];
     accept(meteo.manifest);
     vi.mocked(tauriFetch).mockRejectedValue(new Error("offline"));
-    render(<App />);
+    renderApp();
     await screen.findByText("Active");
     await vi.waitFor(() => expect(tauriFetch).toHaveBeenCalled());
     expect(screen.queryByText(/°C/)).not.toBeInTheDocument();
@@ -173,7 +193,7 @@ describe("plugins draw where they asked to", () => {
     disk = [meteo];
     accept(meteo.manifest);
     vi.mocked(tauriFetch).mockResolvedValue(json({}));
-    render(<App />);
+    renderApp();
     expect(await screen.findByText("Ville introuvable : Paris")).toBeInTheDocument();
   });
 
@@ -183,7 +203,7 @@ describe("plugins draw where they asked to", () => {
     accept(clock.manifest);
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-12-06T10:00:00"));
-    render(<App />);
+    renderApp();
 
     const header = () => within(screen.getByRole("banner"));
     expect(await header().findByText("10:00")).toBeInTheDocument();
@@ -199,7 +219,7 @@ describe("plugins draw where they asked to", () => {
     disk = [meteo, clock];
     accept(meteo.manifest);
     accept(clock.manifest);
-    render(<App />);
+    renderApp();
     const header = within(screen.getByRole("banner"));
     expect(await header.findByText("12 °C")).toBeInTheDocument();
     expect(await header.findByRole("group", { name: "Heure" })).toBeInTheDocument();
@@ -220,7 +240,7 @@ describe("plugins draw where they asked to", () => {
     };
     disk = [showcase];
     accept(showcase.manifest);
-    render(<App />);
+    renderApp("videos");
 
     const group = await screen.findByRole("group", { name: "Groupe" });
     expect(within(group).getByRole("img", { name: "Soleil" })).toBeInTheDocument();
@@ -242,7 +262,7 @@ describe("plugins draw where they asked to", () => {
     disk = [counter];
     accept(counter.manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp("videos");
     await screen.findByText("Compteur: 0");
     await user.click(screen.getByRole("button", { name: "Ajouter" }));
     await user.click(screen.getByRole("button", { name: "Ajouter" }));
@@ -255,7 +275,7 @@ describe("hostile plugins", () => {
     const evil = fromRepo("test-evil-ui");
     disk = [evil];
     accept(evil.manifest);
-    render(<App />);
+    renderApp();
 
     await screen.findByText("Refused", { exact: false }).catch(() => undefined);
     const card = await vi.waitFor(() => {
@@ -275,7 +295,7 @@ describe("hostile plugins", () => {
     const evil = fromRepo("test-evil-net");
     disk = [evil];
     accept(evil.manifest);
-    render(<App />);
+    renderApp();
 
     expect(await screen.findByText("Refused as expected: hôte non autorisé : evil.example.com")).toBeInTheDocument();
     expect(tauriFetch).not.toHaveBeenCalled();
@@ -288,7 +308,7 @@ describe("hostile plugins", () => {
     accept(bad.manifest);
     accept(good.manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     expect(await screen.findByText("Doomed")).toBeInTheDocument();
 
     FakeWorker.instances[0].fail(); // bad.one comes first
@@ -306,7 +326,7 @@ describe("hostile plugins", () => {
     const bad: OnDisk = { manifest: makeManifest({ id: "bad.one", permissions: [] }), code: `throw new Error("boom")` };
     disk = [bad];
     accept(bad.manifest);
-    render(<App />);
+    renderApp();
     expect(await screen.findByText("L'extension bad.one a été arrêtée : erreur dans l'extension")).toBeInTheDocument();
   });
 
@@ -314,7 +334,7 @@ describe("hostile plugins", () => {
     const good = simple({ id: "good.one", name: "Good" }, `"Fine"`);
     disk = [good, { manifest: { id: "broken" } as unknown as Manifest, code: "" }];
     accept(good.manifest);
-    render(<App />);
+    renderApp();
     expect(await screen.findByText("Fine")).toBeInTheDocument();
     expect(screen.getAllByRole("listitem").some((li) => li.textContent?.includes("broken"))).toBe(false);
   });
@@ -324,7 +344,7 @@ describe("installing", () => {
   it("asks for permissions, then runs the plugin once accepted", async () => {
     nextInstall = meteo;
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await screen.findByText("Aucune extension installée.");
 
     await user.click(screen.getByRole("button", { name: "Installer une extension…" }));
@@ -348,7 +368,7 @@ describe("installing", () => {
   it("starts with the safest choice focused and keeps the focus inside the dialog", async () => {
     nextInstall = meteo;
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await user.click(await screen.findByRole("button", { name: "Installer une extension…" }));
     const dialog = await screen.findByRole("dialog");
     const refuse = within(dialog).getByRole("button", { name: "Refuser" });
@@ -366,7 +386,7 @@ describe("installing", () => {
   it("keeps the plugin disabled when the user refuses, and Escape also refuses", async () => {
     nextInstall = meteo;
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await user.click(await screen.findByRole("button", { name: "Installer une extension…" }));
 
     await user.click(await screen.findByRole("button", { name: "Refuser" }));
@@ -385,7 +405,7 @@ describe("installing", () => {
   it("does nothing when the file picker is cancelled", async () => {
     vi.mocked(open).mockResolvedValue(null);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await user.click(await screen.findByRole("button", { name: "Installer une extension…" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByText("Aucune extension installée.")).toBeInTheDocument();
@@ -393,7 +413,7 @@ describe("installing", () => {
 
   it("shows the reason when the package is rejected", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await user.click(await screen.findByRole("button", { name: "Installer une extension…" }));
     expect(await screen.findByText("Installation impossible : zip invalide")).toBeInTheDocument();
   });
@@ -405,7 +425,7 @@ describe("installing", () => {
     accept(v1.manifest);
     nextInstall = v2;
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     expect(await screen.findByText("v1")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Installer une extension…" }));
@@ -425,7 +445,7 @@ describe("installing", () => {
     accept(v1.manifest);
     nextInstall = v2;
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await screen.findByText("v1");
     await user.click(screen.getByRole("button", { name: "Installer une extension…" }));
     expect(await screen.findByText(/Pied de page/)).toBeInTheDocument();
@@ -438,7 +458,7 @@ describe("installing", () => {
     accept(v1.manifest);
     nextInstall = simple({ id: "up.date", version: "1.1.0" }, `"v1.1"`);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await screen.findByText("v1");
     await user.click(screen.getByRole("button", { name: "Installer une extension…" }));
     expect(await screen.findByText("v1.1")).toBeInTheDocument();
@@ -448,7 +468,7 @@ describe("installing", () => {
   it("runs a plugin that asks for no permission", async () => {
     nextInstall = { manifest: makeManifest({ id: "no.perm", name: "Sans permission", permissions: [] }), code: "epikodi.register({})" };
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await user.click(await screen.findByRole("button", { name: "Installer une extension…" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Aucune permission particulière.")).toBeInTheDocument();
@@ -459,7 +479,7 @@ describe("installing", () => {
   it("describes a network permission without any site", async () => {
     nextInstall = simple({ id: "net.none", permissions: ["network", "ui"] }, `"x"`);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await user.click(await screen.findByRole("button", { name: "Installer une extension…" }));
     expect(await screen.findByText(/uniquement : aucun site/)).toBeInTheDocument();
   });
@@ -471,7 +491,7 @@ describe("managing", () => {
     disk = [p];
     accept(p.manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     expect(await screen.findByText("Hello")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Désactiver" }));
@@ -488,7 +508,7 @@ describe("managing", () => {
     disk = [p];
     accept(p.manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await screen.findByText("Hello");
 
     await user.click(screen.getByRole("button", { name: "Désinstaller" }));
@@ -501,7 +521,7 @@ describe("managing", () => {
     disk = [p];
     accept(p.manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await screen.findByText("Hello");
     vi.mocked(invoke).mockImplementation(async (cmd) => {
       if (cmd === "uninstall_plugin") throw "permission denied";
@@ -538,7 +558,7 @@ describe("settings dialog", () => {
     disk = [p];
     accept(p.manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     expect(await screen.findByText("Paris/3/false")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Réglages" }));
@@ -562,7 +582,7 @@ describe("settings dialog", () => {
     disk = [p];
     accept(p.manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await screen.findByText("Paris/3/false");
     await user.click(screen.getByRole("button", { name: "Réglages" }));
     await user.type(await screen.findByLabelText("Ville"), "X");
@@ -575,7 +595,7 @@ describe("settings dialog", () => {
     const p = simple({ id: "a.a" }, `"Hello"`);
     disk = [p];
     accept(p.manifest);
-    render(<App />);
+    renderApp();
     await screen.findByText("Hello");
     expect(screen.queryByRole("button", { name: "Réglages" })).not.toBeInTheDocument();
   });
@@ -598,7 +618,7 @@ describe("arrow-key navigation and inputs drawn by a plugin", () => {
     disk = [picker];
     accept(picker.manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp("videos");
     await user.click(await screen.findByLabelText("Recherche"));
 
     await user.tab();
@@ -627,7 +647,7 @@ describe("arrow-key navigation and inputs drawn by a plugin", () => {
     disk = [picker];
     accept(picker.manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp("videos");
     await user.click(await screen.findByLabelText("Recherche"));
     await user.tab();
     await user.keyboard("{ArrowRight}{Enter}");
@@ -638,7 +658,7 @@ describe("arrow-key navigation and inputs drawn by a plugin", () => {
     disk = [picker];
     accept(picker.manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp("videos");
     await user.click(await screen.findByLabelText("Recherche"));
     await user.tab();
     await user.keyboard("x");
@@ -649,7 +669,7 @@ describe("arrow-key navigation and inputs drawn by a plugin", () => {
     disk = [picker];
     accept(picker.manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp("videos");
     await user.type(await screen.findByLabelText("Recherche"), "Sintel{Enter}");
     expect(await screen.findByText("search:Sintel")).toBeInTheDocument();
   });
@@ -663,7 +683,7 @@ describe("themes", () => {
   it("are listed, and switching is immediate (colors, font, scale)", async () => {
     disk = [dark, light];
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     expect(await screen.findByText("Salon sombre")).toBeInTheDocument();
     expect(FakeWorker.alive).toHaveLength(0); // a theme runs no code
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument(); // and asks no permission
@@ -685,7 +705,7 @@ describe("themes", () => {
   });
 
   it("explain how to get themes when none is installed", async () => {
-    render(<App />);
+    renderApp();
     expect(await screen.findByText(/Aucun autre thème installé/)).toBeInTheDocument();
     expect(screen.getByText("Thème par défaut")).toBeInTheDocument();
   });
@@ -694,7 +714,7 @@ describe("themes", () => {
     disk = [dark, light, meteo];
     accept(meteo.manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await screen.findByText("Paris : 12 °C");
     const home = () => document.querySelector('[data-slot-name="home.main"]')!;
     expect(home().className).toContain("sm:grid-cols-2");
@@ -708,7 +728,7 @@ describe("themes", () => {
   it("the chosen theme is applied at startup", async () => {
     disk = [dark];
     localStorage.setItem("theme:active", dark.manifest.id);
-    render(<App />);
+    renderApp();
     await vi.waitFor(() => expect(root.style.getPropertyValue("--background")).toBe("#0b1220"));
   });
 
@@ -716,7 +736,7 @@ describe("themes", () => {
     disk = [dark];
     localStorage.setItem("theme:active", dark.manifest.id);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await vi.waitFor(() => expect(root.style.getPropertyValue("--background")).toBe("#0b1220"));
 
     await user.click(within(screen.getByText("Salon sombre").closest("li")!).getByRole("button", { name: "Désinstaller" }));
@@ -732,7 +752,7 @@ describe("local catalog", () => {
     catalogData = [entry(meteo.manifest), { path: "/cat/bad.epkg", manifest: { id: "x" } }];
     nextInstall = meteo;
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await user.click(await screen.findByRole("button", { name: "Parcourir un catalogue…" }));
 
     const catalog = await screen.findByRole("region", { name: "Catalogue" });
@@ -754,7 +774,7 @@ describe("local catalog", () => {
       entry(makeManifest({ id: "n.n", name: "Neuve" })),
     ];
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await user.click(await screen.findByRole("button", { name: "Parcourir un catalogue…" }));
     const catalog = await screen.findByRole("region", { name: "Catalogue" });
     expect(within(catalog).getByRole("button", { name: "Installée Alpha" })).toBeDisabled();
@@ -767,7 +787,7 @@ describe("local catalog", () => {
     catalogData = [entry(dark.manifest)];
     nextInstall = dark;
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await user.click(await screen.findByRole("button", { name: "Parcourir un catalogue…" }));
     expect(within(await screen.findByRole("region", { name: "Catalogue" })).getByText(/Thème/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Installer Salon sombre" }));
@@ -777,7 +797,7 @@ describe("local catalog", () => {
 
   it("says when the folder holds nothing, can be closed, and does nothing when cancelled", async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await user.click(await screen.findByRole("button", { name: "Parcourir un catalogue…" }));
     expect(await screen.findByText("Aucune extension (.epkg) dans ce dossier.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Fermer le catalogue" }));
@@ -794,7 +814,7 @@ describe("local catalog", () => {
       return disk;
     });
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await user.click(await screen.findByRole("button", { name: "Parcourir un catalogue…" }));
     expect(await screen.findByText("Catalogue illisible : dossier illisible")).toBeInTheDocument();
   });
@@ -846,7 +866,7 @@ describe("the three plugin types working together", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-12-06T10:00:00"));
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    render(<App />);
+    renderApp("videos");
     return user;
   }
 
