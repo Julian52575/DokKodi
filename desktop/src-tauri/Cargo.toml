@@ -33,6 +33,8 @@ local-ip-address = "0.6.13"
 tower-http = { version = "0.7.1", features = ["cors", "fs"] }
 tower = { version = "0.5", features = ["util"] }
 dotenvy = "0.15"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 
 
 # Debug builds were 5 GB: keep line tables for backtraces, drop the rest.

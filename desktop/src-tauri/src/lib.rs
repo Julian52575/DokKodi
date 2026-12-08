@@ -9,18 +9,20 @@ pub fn run() {
     webview_guard::set_core_dump_limit();
     tauri::Builder::default()
         .setup(|app| {
+            use tauri::Manager;
+            api::logging::init(&app.path().app_log_dir()?);
             webview_guard::exit_when_web_process_dies(app)?;
             let api_port = api::config::api_port();
             let media = api::server::bind_media()?;
             api::config::set_info(api::config::ServerInfo { api_port, media_port: media.local_addr()?.port() });
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = api::server::start_api(api_port).await {
-                    eprintln!("API server stopped: {e}");
+                    tracing::error!(server.name = "api", error.r#type = %e, "API server stopped: {e}");
                 }
             });
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = api::server::start_media(media).await {
-                    eprintln!("Media server stopped: {e}");
+                    tracing::error!(server.name = "media", error.r#type = %e, "Media server stopped: {e}");
                 }
             });
             Ok(())
