@@ -108,6 +108,11 @@ Avant d'ouvrir : issue liée, titre en Conventional Commit, branche rebasée,
 `just ci` au vert, tests et docs à jour, modifications assistées par IA relues
 ligne par ligne.
 
+### PR stack
+
+Pour faciliter la fusion de plusieurs PR formant une même itération, nous
+utilisons GH PR Stack.
+
 ### 4. Release
 
 Jamais à la main. release-please garde ouverte une Release PR avec la
@@ -117,11 +122,17 @@ prochaine version et le changelog ; la fusionner crée le tag de la release, et
 
 ## Règles
 
-### Langue
+### Documentation
+
+#### Mise a jour
+
+Avant de merge chaque PR, le contributeur se doit de mettre a jour la documentation afin qu'elle reflete le code.
+
+#### Langue
 
 Toute la documentation est rédigée en **français**, la langue de l'équipe :
 les fichiers Markdown du dépôt (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`,
-`docs/`, …) et le modèle de PR. Le code, les commentaires, les messages de
+`docs/`, …) et le modèle de PR. Le code, les messages de
 commit et les titres de PR restent en anglais.
 
 ## Dépannage
