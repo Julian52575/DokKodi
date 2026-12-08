@@ -62,6 +62,27 @@ jobs:
           # message rather than the PR title -- validate it too.
           validateSingleCommit: true
 
+  pr-body:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - name: PR has a body
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # Les commentaires HTML du modèle ne comptent pas comme contenu.
+          text=$(perl -0pe 's/<!--.*?-->//gs' <<<"$PR_BODY" | tr -d '[:space:]')
+          if [ -n "$text" ]; then
+            echo "✅ la PR a une description" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error title=Description de PR::la PR n'a pas de description ; remplir le modèle"
+            echo "❌ la PR n'a pas de description ; remplir le modèle" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
   sign-off:
     runs-on: ubuntu-latest
     timeout-minutes: 5
