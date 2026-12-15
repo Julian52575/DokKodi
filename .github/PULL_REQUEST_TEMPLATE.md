@@ -1,30 +1,30 @@
-<!-- PR title must be a Conventional Commit -- CI checks it. -->
+<!-- Le titre de la PR doit être un Conventional Commit -- la CI le vérifie. -->
 
-## Linked issue
+## Issue liée
 
 <!--
-  Replace NNN with the issue number this PR closes, e.g. "Closes #42",
-  or delete the line if there is none.
+  Remplacez NNN par le numéro de l'issue que cette PR ferme, par exemple
+  "Closes #42", ou supprimez la ligne s'il n'y en a pas.
 -->
 
 Closes #NNN
 
-## What changed
+## Ce qui change
 
-<!-- One or two lines. The "why" lives in the linked issue. -->
+<!-- Une ou deux lignes. Le « pourquoi » est dans l'issue liée. -->
 
-## How it was verified
+## Comment c'est vérifié
 
 1. nix develop
 2. ...
 
-## Risk / rollback
+## Risque / retour arrière
 
-<!-- Breaking changes, data migrations, blast radius. "None" is a valid answer. -->
+<!-- Changements cassants, migrations de données, rayon d'impact. « Aucun » est une réponse valable. -->
 
 ---
 
-- [ ] The issue this PR resolves (if any) is linked as `Closes #NNN` above
-- [ ] Tests added or updated
-- [ ] Docs updated if behaviour changed
-- [ ] AI-assisted changes (if any) were reviewed line-by-line by a human before this PR was opened
+- [ ] L'issue que résout cette PR (s'il y en a une) est liée avec `Closes #NNN` ci-dessus
+- [ ] Tests ajoutés ou mis à jour
+- [ ] Documentation mise à jour si le comportement change
+- [ ] Les changements assistés par IA (s'il y en a) ont été relus ligne par ligne par un humain avant l'ouverture de cette PR

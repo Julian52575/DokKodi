@@ -1,56 +1,61 @@
-# `.sast/` — Static Application Security Testing
+# `.sast/` — Analyse statique de sécurité (SAST)
 
-Config, report scripts and committed reports for
+Configuration, scripts de rapport et rapports commités pour
 [`ci-sast.yml`](../.github/workflows/ci-sast.yml).
 
-| Secret | Turns on |
-| ------ | -------- |
-| *(none)* | CodeQL on every ready PR and push to `main`; results in the run summary |
-| `SONARQUBE_TOKEN` | SonarQube Cloud scan + Quality Gate |
-| `SAST_REPORT_TOKEN` | committing reports to `.sast/report/` on each push to `main` |
+| Secret | Active |
+| ------ | ------ |
+| *(aucun)* | CodeQL sur chaque PR prête et chaque push sur `main` ; résultats dans le résumé du run |
+| `SONARQUBE_TOKEN` | l'analyse SonarQube Cloud + Quality Gate |
+| `SAST_REPORT_TOKEN` | le commit des rapports dans `.sast/report/` à chaque push sur `main` |
 
-Drafts and fork PRs are skipped and stay green. To make SAST block merges, add
-`ci-sast-required` to `required_status_checks` in `.github/rulesets/main.json`.
+Les brouillons et les PR de forks sont sautés et restent verts. Pour que le
+SAST bloque les fusions, ajoutez `ci-sast-required` à
+`required_status_checks` dans `.github/rulesets/main.json`.
 
 ```
-sonar-project.properties   SonarQube settings
-codeql-config.yml          CodeQL paths / query suite
-bin/*-report.sh            turn each tool's output into report/<tool>/
-report/<tool>/             summary.md, badge.svg (embeddable), raw JSON/SARIF
-openssf/SCORECARD.md       weekly OpenSSF Scorecard summary (openssf-scorecard.yml)
+sonar-project.properties   réglages SonarQube
+codeql-config.yml          chemins et suite de requêtes CodeQL
+bin/*-report.sh            transforment la sortie de chaque outil en report/<tool>/
+report/<tool>/             summary.md, badge.svg (intégrable), JSON/SARIF brut
+openssf/SCORECARD.md       résumé hebdomadaire OpenSSF Scorecard (openssf-scorecard.yml)
 ```
 
-## How reports are committed
+## Commit des rapports
 
-PRs only write the digest to the run summary. On push to `main`, the
-`commit-reports` job commits every tool's report in one `[skip ci]` commit,
-pushed with `SAST_REPORT_TOKEN` (fine-grained PAT, *Contents: read and write*).
-`[skip ci]` and a `.sast/report/**` `paths-ignore` prevent a re-trigger loop.
-If a ruleset protects `main`, give the PAT's account a bypass — and note these
-commits are unsigned.
+Les PR n'écrivent que le résumé dans le résumé du run. À chaque push sur
+`main`, le job `commit-reports` commite le rapport de chaque outil en un seul
+commit `[skip ci]`, poussé avec `SAST_REPORT_TOKEN` (PAT fine-grained,
+*Contents : read and write*). `[skip ci]` et un `paths-ignore` sur
+`.sast/report/**` évitent une boucle de déclenchements. Si un ruleset protège
+`main`, donnez un contournement au compte du PAT — et notez que ces commits ne
+sont pas signés.
 
 ## CodeQL
 
-Runs with `build-mode: none` and `upload: never`, so it needs neither GitHub
-Advanced Security nor code scanning. The job fails on any **error**-severity
-result; warnings and notes are only reported.
+Tourne avec `build-mode: none` et `upload: never` : il ne demande ni GitHub
+Advanced Security ni le code scanning. Le job échoue sur tout résultat de
+sévérité **error** ; les warnings et les notes sont seulement signalés.
 
-- **Languages:** `languages:` in `ci-sast.yml` (`actions, javascript-typescript, rust`). Compiled
-  languages may need another
-  [build mode](https://docs.github.com/en/code-security/code-scanning/creating-an-advanced-setup-for-code-scanning/codeql-code-scanning-for-compiled-languages).
-- **Paths and query suite:** [`codeql-config.yml`](codeql-config.yml)
-  ([reference](https://docs.github.com/en/code-security/code-scanning/creating-an-advanced-setup-for-code-scanning/customizing-your-advanced-setup-for-code-scanning)).
-- **Security tab:** set `upload: always` and grant `security-events: write`;
-  turn off GitHub's code-scanning *default setup* first.
+- **Langages :** `languages:` dans `ci-sast.yml` (`actions, javascript-typescript, rust`).
+  Les langages compilés peuvent demander un autre
+  [build mode](https://docs.github.com/fr/code-security/code-scanning/creating-an-advanced-setup-for-code-scanning/codeql-code-scanning-for-compiled-languages).
+- **Chemins et suite de requêtes :** [`codeql-config.yml`](./codeql-config.yml)
+  ([référence](https://docs.github.com/fr/code-security/code-scanning/creating-an-advanced-setup-for-code-scanning/customizing-your-advanced-setup-for-code-scanning)).
+- **Onglet Security :** passez à `upload: always` et accordez
+  `security-events: write` ; désactivez d'abord le *default setup* du code
+  scanning de GitHub.
 
 ## SonarQube Cloud
 
-1. Create an organisation and project at <https://sonarcloud.io>, and turn
-   **Automatic Analysis off** (it conflicts with the CI scan).
-2. Add the analysis token as the `SONARQUBE_TOKEN` secret.
-3. Check the organisation and project keys in `sonar-project.properties`.
-4. Let one run land on `main` before expecting PR analysis.
+1. Créez une organisation et un projet sur <https://sonarcloud.io>, et
+   **désactivez l'Automatic Analysis** (elle entre en conflit avec l'analyse
+   de la CI).
+2. Ajoutez le token d'analyse comme secret `SONARQUBE_TOKEN`.
+3. Vérifiez les clés d'organisation et de projet dans
+   `sonar-project.properties`.
+4. Attendez qu'un run passe sur `main` avant d'attendre l'analyse des PR.
 
-The job fails when the Quality Gate fails. Coverage must be generated in the
-job — SonarQube only imports reports. Parameters:
-[analysis parameters](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/analysis-parameters/).
+Le job échoue quand la Quality Gate échoue. La couverture doit être générée
+dans le job — SonarQube ne fait qu'importer les rapports. Paramètres :
+[paramètres d'analyse](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/analysis-parameters/).
