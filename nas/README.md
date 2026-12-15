@@ -23,7 +23,7 @@ just nas-up            # construit l'image et démarre le NAS
 
 Dans l'app desktop, la section *Vidéos* propose `http://127.0.0.1:8200` comme
 adresse de source : cliquer sur *Ajouter la source* pour parcourir et lire le
-NAS en DLNA. L'app ne lit pas encore SMB ni NFS.
+NAS en DLNA.
 
 Autres recettes :
 

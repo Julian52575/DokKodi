@@ -32,21 +32,27 @@ sources inconnues pour l'installer.
 ```mermaid
 flowchart LR
     subgraph desktop["App desktop (Tauri)"]
-        ui["Interface React"]
-        plugins["Plugins<br/>un Web Worker chacun"]
-        core["Cœur Rust"]
-        media["Serveur de médias<br/>127.0.0.1"]
-        api["API d'appairage<br/>:4242"]
+        subgraph page["Page web"]
+            ui["Interface React"]
+            plugins["Plugins<br/>un Web Worker chacun"]
+        end
+        subgraph core["Cœur Rust"]
+            cmds["Commandes Tauri<br/>et plugin HTTP"]
+            media["Serveur de médias<br/>127.0.0.1"]
+            api["API d'appairage<br/>:4242"]
+        end
     end
 
     user(("Utilisateur"))
     nas[("NAS<br/>DLNA")]
+    web(["Sites déclarés<br/>par les plugins"])
     phone(["App mobile<br/>(télécommande)"])
 
     user -- "regarde, clique" --> ui
     user -- "touche" --> phone
     plugins -- "broker de permissions" --> ui
-    ui -- "invoke()" --> core
+    ui -- "invoke()" --> cmds
+    cmds -- "https" --> web
     ui -- "vidéo, HTTP + Range" --> media
     media -- "Browse UPnP, HTTP" --> nas
     phone -- "réseau local" --> api
@@ -67,9 +73,7 @@ première PR.
 ### Prérequis
 
 - **Linux ou macOS :** [Nix](https://install.determinate.systems/) avec les
-  flakes activés. En option, [direnv](https://direnv.net/) +
-  [nix-direnv](https://github.com/nix-community/nix-direnv) pour charger le
-  shell au `cd`.
+  flakes activés.
 - **Windows :** au choix
   - **WSL 2** (recommandé) avec Nix, le dépôt dans le système de fichiers
     Linux (`~/…`, pas `/mnt/c/…`) et WSLg pour la fenêtre desktop ;
@@ -147,7 +151,9 @@ Le shell de dev crée `.env` ; copiez vous-même `desktop/.env.example` vers
 
 ## Mainteneurs
 
-- Julian Bottiglione ([@Julian52575](https://github.com/Julian52575))
+- [@Julian52575](https://github.com/Julian52575)
+- [@Antoineweisse](https://github.com/Antoineweisse)
+- [@Arthur489](https://github.com/arthur489)
 
 ## Usage de l'IA
 
