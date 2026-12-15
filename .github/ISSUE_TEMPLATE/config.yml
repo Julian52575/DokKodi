@@ -3,11 +3,11 @@ blank_issues_enabled: false
 
 contact_links:
   # SECURITY: must point at this repository
-  - name: Security vulnerability
+  - name: Vulnérabilité de sécurité
     url: https://github.com/Julian52575/DokKodi/security/advisories/new
-    about: Report privately through a security advisory. Never open a public issue for a vulnerability.
+    about: Signalez-la en privé via un avis de sécurité. N'ouvrez jamais d'issue publique pour une vulnérabilité.
 
   # Uncomment and fill in once GitHub Discussions is enabled for the repo:
-  # - name: Question / help
+  # - name: Question / aide
   #   url: https://github.com/Julian52575/DokKodi/discussions
-  #   about: For "how do I..." questions and open-ended discussion -- not a bug or a proposal.
+  #   about: Pour les questions « comment faire… » et les discussions ouvertes -- pas un bug ni une proposition.
