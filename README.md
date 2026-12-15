@@ -1,238 +1,150 @@
 <!-- The badge stays empty until the first Scorecard PR is merged (see openssf-scorecard.yml). -->
-[![OpenSSF Scorecard](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FJulian52575%2FDokKodi%2Fmain%2F.readme-badges%2Fscorecard-badge.json)](.readme-badges/scorecard-results.json)
+[![OpenSSF Scorecard](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FJulian52575%2FDokKodi%2Fmain%2F.readme-badges%2Fscorecard-badge.json)](./.readme-badges/scorecard-results.json)
 
 # DokKodi
 
-One repository, two apps, one dev shell:
+## TLDR
 
-| App | Folder | Stack |
-| --- | ------ | ----- |
-| Desktop | [`desktop/`](desktop/) | [Tauri 2](https://tauri.app/): [React](https://react.dev/) + [Vite](https://vite.dev/) + [Tailwind](https://tailwindcss.com/) + [shadcn/ui](https://ui.shadcn.com/) frontend, Rust backend (`desktop/src-tauri/`) |
-| Mobile | [`mobile/`](mobile/) | [Expo](https://expo.dev/) / [React Native](https://reactnative.dev/) + [NativeWind](https://www.nativewind.dev/), Android |
+DokKodi is a media center. The **desktop app** browses the media servers on
+your network (DLNA, such as a NAS) and plays their videos. The **mobile app**
+pairs with it over the local network to act as a remote.
 
-## Quick start
+Everything stays on your network: no account, no cloud. Extra features come
+as **plugins**, each sandboxed and allowed only what it declares.
 
-1. Install [Nix](https://install.determinate.systems/) with flakes enabled
-   (Linux or macOS; on Windows use [WSL 2](https://learn.microsoft.com/windows/wsl/install),
-   see [Requirements](#requirements)).
-2. Clone the repo and enter the dev shell. The first run downloads every tool:
+## Release
 
-   ```bash
-   nix develop
-   ```
+Download the installer for your platform from the
+[latest release](../../releases/latest):
 
-3. Install the dependencies and start working:
+| Platform | File |
+| -------- | ---- |
+| Linux (Debian, Ubuntu) | `DokKodi-Desktop-linux-amd64.deb` |
+| Windows | `DokKodi-Desktop-windows-x64.msi` |
+| Android (remote) | `DokKodi-Remote-android-universal.apk` |
 
-   ```bash
-   just install        # npm ci in desktop/ and mobile/
-   just dev            # desktop window + Expo dev server, together
-   ```
+The APK is signed with a debug key: allow installs from unknown sources to sideload it.
 
-   `just dev` installs missing dependencies itself, so step 3's first line is
-   optional. Work on one app only with `just desktop-dev` or `just mobile-start`.
-4. **Mobile only:** the first `nix develop` in a terminal (step 2) also installs the
-   Android SDK into `ANDROID_HOME` (default `~/Android/Sdk`) and asks you to
-   accept Google's licences (it links them). It is skipped when the SDK is already
-   there, or with `ANDROID_SDK_INSTALL=0` in `.env`. Press `a` in the Expo terminal
-   to open the app on an emulator or a connected device, or run
-   `just mobile-android`. Desktop work needs no Android SDK.
-5. Before opening a pull request, run `just ci` and read
-   [CONTRIBUTING.md](CONTRIBUTING.md) (commit signing, Conventional Commits).
+## Architecture
 
-`just` on its own lists every command.
+```mermaid
+flowchart LR
+    subgraph desktop["Desktop app (Tauri)"]
+        ui["React UI"]
+        plugins["Plugins<br/>one Web Worker each"]
+        core["Rust core"]
+        media["Media server<br/>127.0.0.1"]
+        api["Pairing API<br/>:4242"]
+    end
+
+    user(("User"))
+    nas[("NAS<br/>DLNA")]
+    phone(["Mobile app<br/>(remote)"])
+
+    user -- "watches, clicks" --> ui
+    user -- "taps" --> phone
+    plugins -- "permission broker" --> ui
+    ui -- "invoke()" --> core
+    ui -- "video, HTTP + Range" --> media
+    media -- "UPnP browse, HTTP" --> nas
+    phone -- "local network" --> api
+```
+
+The Rust core does the network work and serves media to the UI through a
+local server, so the web page never talks to the network directly. Plugins
+run in their own Web Worker and every request goes through a broker that
+checks their declared permissions. Details are in
+[desktop/README.md](./desktop/README.md).
+
+## Quick start for collaborators
+
+The full rules (commit signing, Conventional Commits, PR flow) are in
+[CONTRIBUTING.md](./CONTRIBUTING.md). Read it before your first PR.
 
 ### Requirements
 
-- [Nix](https://install.determinate.systems/) with flakes enabled, on Linux or macOS.
-- **Windows:** the flake does not run natively. Either
-  - **use WSL 2** (recommended) with the repo in the Linux filesystem (`~/…`,
-    not `/mnt/c/…`); the desktop window needs WSLg; or
-  - **skip the flake** and install [Git for Windows](https://gitforwindows.org/)
-    (its bash runs the `justfile` and git hooks), [just](https://just.systems/man/en/packages.html),
-    [Node.js 24](https://nodejs.org/), [Rust](https://rustup.rs/) and the
-    [Tauri prerequisites](https://tauri.app/start/prerequisites/). For
-    Android, also [Android Studio](https://developer.android.com/studio) and
-    a JDK 17, with `ANDROID_HOME` set.
-- **Linux without Nix:** the same tools, plus the Tauri system libraries for
-  your distribution (WebKitGTK 4.1, GTK 3, libsoup 3, librsvg, OpenSSL), and
-  the GStreamer plugins (base, good, bad, libav) for video playback.
+- **Linux or macOS:** [Nix](https://install.determinate.systems/) with
+  flakes enabled. Optionally [direnv](https://direnv.net/) +
+  [nix-direnv](https://github.com/nix-community/nix-direnv) to load the
+  shell on `cd`.
+- **Windows:** either
+  - **WSL 2** (recommended) with Nix, the repo in the Linux filesystem
+    (`~/…`, not `/mnt/c/…`) and WSLg for the desktop window; or
+  - **without Nix:** [Git for Windows](https://gitforwindows.org/),
+    [just](https://just.systems/man/en/packages.html),
+    [Node.js 24](https://nodejs.org/), [Rust](https://rustup.rs/), the
+    [Tauri prerequisites](https://tauri.app/start/prerequisites/), and for
+    Android [Android Studio](https://developer.android.com/studio) with a
+    JDK 17 and `ANDROID_HOME` set.
 
-> **Disk usage:** the Nix store grows quietly and can reach tens of GB, and
-> a desktop plus Android setup needs about 20 GB. The shell warns when
-> `/nix/store` exceeds 10 GiB; check with `du -sh /nix/store`, reclaim with
-> `nix-collect-garbage -d`. See the NixOS wiki's
-> [Storage optimization](https://wiki.nixos.org/wiki/Storage_optimization)
-> for more ways to shrink it, and
-> [docs/troubleshooting/nix/disk-space.md](docs/troubleshooting/nix/disk-space.md)
-> for WSL.
+> **Disk usage:** a desktop plus Android setup needs about 20 GB, and the
+> Nix store keeps growing. The shell warns past 10 GiB; reclaim space with
+> `nix-collect-garbage -d`.
 
-Optional: [direnv](https://direnv.net/) + [nix-direnv](https://github.com/nix-community/nix-direnv)
-and `direnv allow` load the shell automatically on `cd`.
+The first `nix develop` in a terminal also offers to install the Android
+SDK (it asks you to accept Google's licences). Desktop-only work can skip it
+with `ANDROID_SDK_INSTALL=0`.
 
-### What the shell does
-
-`nix develop` does the steps below on every entry. Without Nix, run the
-command under each step once from the repo root instead.
-
-1. **Puts the pinned tools on `PATH`**: `just`, `node`/`npm`, `cargo`,
-   `rustc`, `clippy`, `rustfmt`, a JDK 17, `sdkmanager`, `jq`, `openssl`,
-   `curl`, `actionlint`, `shellcheck`, `check-jsonschema`, `zizmor` and
-   `pin-github-action`, plus the Tauri system libraries on Linux (see
-   `flake.nix` and `nix/tools.nix`).
-
-2. **Creates `.env`** from `.env.example`, adds variables that are new in
-   `.env.example` to an existing `.env`, and replaces every `change-me-*`
-   value with a random secret, once. `just` loads `.env` itself
-   (`set dotenv-load`).
-
-   ```bash
-   [ -e .env ] || cp .env.example .env
-   for key in $(sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' .env.example); do
-     grep -qE "^$key=" .env || grep -E "^$key=" .env.example >> .env
-   done
-   for key in $(sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*)="?change-me-.*/\1/p' .env); do
-     sed -i.bak "s|^$key=.*|$key=$(openssl rand -hex 32)|" .env && rm -f .env.bak
-   done
-   ```
-
-3. **Locates the Android SDK**: `ANDROID_HOME` (else `~/Android/Sdk`) is
-   exported and its `platform-tools` added to `PATH`. When there is no SDK
-   and the shell is interactive, it links to
-   [Google's licence terms](https://developer.android.com/studio/terms) and
-   asks once whether you accept; on `y` it accepts the licences and installs
-   `platform-tools`, and Gradle fetches the rest on the first build.
-   Non-interactive entries (CI, scripts) never install.
-
-   ```bash
-   yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
-   sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools"
-   ```
-
-4. **Enables the git hooks** in `.githooks/` (Conventional Commit, signed
-   and signed-off commits — see [CONTRIBUTING.md](CONTRIBUTING.md)):
-
-   ```bash
-   git config --local core.hooksPath .githooks
-   ```
-
-### Just commands
-
-| command | purpose |
-| ------- | ------- |
-| `just install` | `npm ci` in `desktop/` and `mobile/` |
-| `just dev` | run the desktop app and the Expo dev server together (installs missing `node_modules` first) |
-| `just desktop-dev` | run the desktop app with hot reload (`tauri dev`) |
-| `just desktop-build` | build the desktop installers into `desktop/src-tauri/target/release/bundle` |
-| `just desktop-check` | type-check and build the frontend; `cargo fmt --check`, `clippy`, `cargo test` |
-| `just mobile-start` | start the Expo dev server |
-| `just mobile-android` | build and run on a connected device or emulator |
-| `just mobile-prebuild` | generate the native project in `mobile/android` (git-ignored) |
-| `just mobile-apk` | build a release APK with Gradle |
-| `just mobile-check` | eslint, prettier and `tsc` on the mobile app |
-| `just ci` | everything above plus `lint-workflows` |
-| `just lint-workflows` | actionlint + zizmor + schema check, as CI does |
-
-## Governance
-
-The rules (issue → branch → PR, Conventional Commits, required checks) are in
-**[CONTRIBUTING.md](CONTRIBUTING.md)**. They are enforced by repository
-settings that one script applies, using an authenticated [`gh`](https://cli.github.com/):
+### Just recipes
 
 ```bash
-scripts/apply-governance.sh [owner/name]
+nix develop          # enter the dev shell (first run downloads every tool)
+just dev             # desktop window + Expo dev server, with hot reload
+just ci              # every check CI runs; run it before opening a PR
 ```
 
-It is safe to re-run, and sets:
+Day to day:
 
-- **Branch ruleset** from `.github/rulesets/main.json`: PR with 1 approval
-  (code owners when a `CODEOWNERS` exists), resolved threads, the single
-  required check `ci-required` on an up-to-date branch, linear history, no force-push or deletion, no bypass. It can also be
-  imported by hand: *Settings → Rules → Rulesets → Import*.
-  See [About rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets).
-- **Merges:** squash only, PR title as the commit, branches auto-deleted,
-  auto-merge allowed.
-- **Actions:** read-only default `GITHUB_TOKEN`.
-- **Security** (best-effort, depends on your plan): Dependabot alerts and
-  fixes, secret scanning + push protection, private vulnerability reporting.
-- The issue labels used by the issue forms.
+| Recipe | Purpose |
+| ------ | ------- |
+| `just desktop-dev` | the desktop app alone, with hot reload |
+| `just mobile-start` | the Expo dev server alone; press `a` to open Android |
+| `just nas-up` | start a local test NAS (SMB, NFS, DLNA) in Docker |
+| `just plugins-pack` | build the sample plugins into `plugins/dist/` |
+| `just desktop-build`, `just mobile-apk` | build the installers locally |
 
-To also *enforce* signed commits on GitHub, add `{ "type": "required_signatures" }`
-to the ruleset's `rules` and re-run.
+Run `just` to list every recipe, or read the [justfile](./justfile).
 
-## CI and automation
-
-All workflows follow the same hardening: actions pinned to a commit SHA
-(`# vX.Y.Z` comment, maintained with `pin-github-action`), least-privilege
-`permissions:`, `timeout-minutes`, `step-security/harden-runner`,
-`persist-credentials: false`, and no `${{ … }}` inside `run:`. Background:
-[GitHub's security hardening guide](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions).
-
-| Workflow | Does |
-| -------- | ---- |
-| `ci.yml` | on a PR, only the jobs whose files changed run (see [CONTRIBUTING.md](CONTRIBUTING.md)); flake evaluation, lint + type-check + build of each app, `cargo fmt`/`clippy`/`test` on the Tauri crate, actionlint, zizmor, [osv-scanner](https://google.github.io/osv-scanner/) dependency audit (npm and Cargo lockfiles); all gated by the single `ci-required` job |
-| `ci-sast.yml` | [CodeQL](https://codeql.github.com/docs/) always, [SonarQube Cloud](https://docs.sonarsource.com/sonarqube-cloud/) when its token is set; see [`.sast/README.md`](.sast/README.md) |
-| `check-conventional-commit-pr-title.yml` | PR title is a Conventional Commit (advisory, not required) |
-| `openssf-scorecard.yml` | weekly [OpenSSF Scorecard](https://scorecard.dev/); results go to the `openssf-update` branch and an issue with a one-click PR link. The README badge reads the merged result from `main`. |
-| `release-please.yml` | keeps a [release-please](https://github.com/googleapis/release-please) Release PR open; merging it tags and publishes the release |
-| `release-to-installer.yml` | on release: builds `DokKodi-Desktop-linux-amd64.deb`, `DokKodi-Desktop-windows-x64.msi` and `DokKodi-Remote-android-universal.apk` and attaches them to the release that triggered it |
-| `make-pr-draft.yml` | opt-in (`MAKE_PR_DRAFT=true` variable): new PRs start as drafts |
-| `notify-discord-review-requested.yml` | opt-in (`DISCORD_WEBHOOK_URL` secret): posts review requests to a Discord channel |
-
-### Actions secrets and variables
-
-| Name | Kind | Needed for |
-| ---- | ---- | ---------- |
-| `RELEASE_PLEASE_GITHUB_TOKEN` | secret, **required** | `release-please.yml`: fine-grained PAT or GitHub App token with *Contents* and *Pull requests* read/write. The built-in token is not used on purpose: releases it creates do not trigger `release-to-installer.yml`. |
-| `SONARQUBE_TOKEN` | secret | the SonarQube job; skipped when unset |
-| `SAST_REPORT_TOKEN` | secret | committing SAST reports to `main`; needs a ruleset bypass |
-| `DISCORD_WEBHOOK_URL` | secret | Discord review notifications |
-| `MAKE_PR_DRAFT` | variable | `true` makes new PRs drafts |
-
-`.github/actions/setup-devshell` installs Nix and caches the store in the
-GitHub Actions cache (no account needed).
-
-## Layout
+### Layout
 
 ```
-desktop/                               Tauri app: src/ (React), src-tauri/ (Rust); see desktop/README.md
-mobile/                                Expo app: App.tsx, src/ (React Native + NativeWind)
-plugins/                               plugin sources (manifest.json + main.js); `just plugins-pack` builds plugins/dist/*.epkg
-flake.nix, flake.lock, nix/            dev shell; one file per pinned tool
-justfile                               project commands
-.env.example                           template for .env
-.githooks/                             commit-msg checks
-.github/workflows/, .github/actions/   CI, release and audit workflows
-.github/rulesets/main.json             branch ruleset
-.github/ISSUE_TEMPLATE/, PULL_REQUEST_TEMPLATE.md
-.sast/                                 SAST config and report scripts
-scripts/apply-governance.sh            applies the repository settings
-scripts/pack_plugins.py                zips each plugins/<name>/ into an .epkg
-release-please-config.json, .release-please-manifest.json
-docs/desktop/                          desktop HTTP servers: pairing API and media server
-docs/plugins/                          plugin developer guide and security model
-docs/troubleshooting/                  incident log, one subfolder per area
-CONTRIBUTING.md, AGENTS.md
+desktop/          Tauri app: src/ (React UI), src-tauri/ (Rust core)
+mobile/           Expo app (React Native + NativeWind), Android
+plugins/          sample plugins (manifest.json + main.js)
+nas/              local test NAS for development
+docs/             developer docs and troubleshooting log
+nix/, flake.nix   dev shell, one file per pinned tool
+justfile          project commands
+.github/          CI, release workflows, ruleset, issue templates
 ```
 
-## Working on the apps
+### Configuration
 
-- **Tools:** every dev-shell tool is pinned in its own `nix/<tool>.nix`
-  (listed in `nix/tools.nix`) to its latest **prebuilt** release, so
-  `nix develop` only downloads. Each file says how to bump it. Only the
-  Linux libraries come from nixpkgs (Tauri's, GStreamer for video, Mesa on
-  WSL), as upstream ships no binary.
-- **Plugins:** each one runs in its own Web Worker behind a permission broker;
-  see [docs/plugins](docs/plugins/README.md). Try them with `just plugins-pack`, then
-  *Parcourir un catalogue…* in the app and pick the `plugins/dist/` folder.
-- **Desktop app:** how its parts fit together (UI, plugins, media server,
-  pairing API), its `desktop/.env` and its logs are in
-  [desktop/README.md](desktop/README.md).
-- **Mobile:** the native `mobile/android` project is generated by
-  `expo prebuild` and never committed; configure the app in `mobile/app.json`.
-- **Release installers:** the release workflow ships the desktop app as `.deb`
-  and `.msi`, and the mobile app as an `.apk` (an Android app has no
-  `.deb`/`.msi`). The APK is signed with Expo's debug keystore, fine for
-  sideloading; add a release keystore before publishing on the Play Store.
+| Variable | File | Purpose |
+| -------- | ---- | ------- |
+| `ANDROID_HOME` | `.env` | where the Android SDK lives (default `~/Android/Sdk`) |
+| `ANDROID_SDK_INSTALL` | `.env` | `0` stops the shell from installing the Android SDK |
+| `TAURI_DEV_HOST` | `.env` | host the Vite dev server listens on, so a phone can reach it |
+| `NAS_PORT` | `.env` | DLNA port of the local test NAS (default `8200`) |
+| `DOKKODI_API_PORT` | `desktop/.env` | pairing API port (default `4242`) |
+| `DOKKODI_CORE_DUMP_LIMIT` | `desktop/.env` | core dump size limit, `1` means none |
+
+`.env` is created by the dev shell; copy `desktop/.env.example` to
+`desktop/.env` yourself. Built apps use the defaults.
+
+## Going further
+
+- [desktop/README.md](./desktop/README.md): how the desktop app fits together, its logs
+- [mobile/README.md](./mobile/README.md): the mobile app
+- [nas/README.md](./nas/README.md): the local test NAS
+- [docs/plugins](./docs/plugins/README.md): writing plugins, security model
+- [docs/desktop/http-api.md](./docs/desktop/http-api.md): pairing API
+- [docs/troubleshooting](./docs/troubleshooting/): known problems and fixes
+- [.github/workflows/README.md](./.github/workflows/README.md): CI and release
+
+## Maintainers
+
+- Julian Bottiglione ([@Julian52575](https://github.com/Julian52575))
 
 ## AI usage disclosure
 
