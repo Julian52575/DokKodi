@@ -1,14 +1,14 @@
 # Disque plein : WSL plante avec peu d'espace libre
 
-**Erreur :** WSL plante ou se fige pendant un build ; le disque Windows n'a plus
-que quelques Go libres alors que `df` dans WSL indique des centaines de Go.
+**Erreur :** WSL plante ou se fige pendant un build ; le disque Windows n'a
+plus que quelques Go libres alors que `df` dans WSL en annonce des centaines.
 
 **Occurrences :** 2026-10-26 (WSL2, Ubuntu 24.04).
 
 **Cause :** le disque virtuel de WSL (`ext4.vhdx`) ne fait que grossir : le
-disque Windows se remplit alors que `df` dans WSL affiche toujours le 1 To
-virtuel. Le projet ajoute environ 10 Go pour le travail desktop et environ
-20 Go avec le build Android :
+disque Windows se remplit pendant que `df` dans WSL affiche toujours le To
+virtuel. Le projet ajoute environ 10 Go pour le desktop et environ 20 Go avec
+le build Android :
 
 | Élément | Taille |
 | ------- | ------ |
@@ -20,14 +20,15 @@ virtuel. Le projet ajoute environ 10 Go pour le travail desktop et environ
 
 **Solution :**
 
-- Travail desktop uniquement : mettre `ANDROID_SDK_INSTALL=0` dans `.env`.
-- `cargo clean` dans `desktop/src-tauri` supprime la sortie de build.
-- Libérer le store Nix avec `nix-collect-garbage` ; voir
+- Travail sur le desktop seul : mettez `ANDROID_SDK_INSTALL=0` dans `.env`.
+- `cargo clean` dans `desktop/src-tauri` supprime la sortie du build.
+- Libérez le store Nix avec `nix-collect-garbage` ; voir
   [Storage optimization](https://wiki.nixos.org/wiki/Storage_optimization)
-  (garbage collection automatique, `nix-store --optimise`, `nix-collect-garbage -d`).
-  Les chemins qu'aucune racine GC ne référence sont supprimés puis
-  re-téléchargés au prochain `nix develop`.
-- Rendre l'espace à Windows, depuis PowerShell, après avoir supprimé des fichiers :
+  (garbage collection automatique, `nix-store --optimise`,
+  `nix-collect-garbage -d`). Les chemins qu'aucune racine GC ne référence
+  sont supprimés, puis retéléchargés au prochain `nix develop`.
+- Rendez l'espace à Windows, depuis PowerShell, après avoir supprimé des
+  fichiers :
 
   ```powershell
   wsl --shutdown

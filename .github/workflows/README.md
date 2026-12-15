@@ -1,31 +1,31 @@
 # Workflows
 
-All workflows follow the same hardening: actions pinned to a commit SHA
-(`# vX.Y.Z` comment, maintained with `pin-github-action`), least-privilege
-`permissions:`, `timeout-minutes`, `step-security/harden-runner`,
-`persist-credentials: false`, and no `${{ … }}` inside `run:`. Background:
-[GitHub's security hardening guide](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions).
+Tous les workflows suivent le même durcissement : actions épinglées à un SHA
+de commit (commentaire `# vX.Y.Z`, maintenu avec `pin-github-action`),
+`permissions:` minimales, `timeout-minutes`, `step-security/harden-runner`,
+`persist-credentials: false`, et aucun `${{ … }}` dans `run:`. Contexte :
+[le guide de durcissement de GitHub](https://docs.github.com/fr/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions).
 
-| Workflow | Does |
+| Workflow | Rôle |
 | -------- | ---- |
-| `ci.yml` | on a PR, only the jobs whose files changed run (see [CONTRIBUTING.md](../../CONTRIBUTING.md)); flake evaluation, lint + type-check + build of each app, `cargo fmt`/`clippy`/`test` on the Tauri crate, actionlint, zizmor, [osv-scanner](https://google.github.io/osv-scanner/) dependency audit; all gated by the single `ci-required` job |
-| `ci-sast.yml` | [CodeQL](https://codeql.github.com/docs/) always, [SonarQube Cloud](https://docs.sonarsource.com/sonarqube-cloud/) when its token is set; see [`.sast/README.md`](../../.sast/README.md) |
-| `check-conventional-commit-pr-title.yml` | PR title is a Conventional Commit (advisory, not required) |
-| `openssf-scorecard.yml` | weekly [OpenSSF Scorecard](https://scorecard.dev/); results go to the `openssf-update` branch and an issue with a one-click PR link. The README badge reads the merged result from `main`. |
-| `release-please.yml` | keeps a [release-please](https://github.com/googleapis/release-please) Release PR open; merging it tags and publishes the release |
-| `release-to-installer.yml` | on release: builds the installers and attaches them to the release that triggered it |
-| `make-pr-draft.yml` | opt-in (`MAKE_PR_DRAFT=true` variable): new PRs start as drafts |
-| `notify-discord-review-requested.yml` | opt-in (`DISCORD_WEBHOOK_URL` secret): posts review requests to a Discord channel |
+| `ci.yml` | sur une PR, seuls les jobs dont les fichiers ont changé tournent (voir [CONTRIBUTING.md](../../CONTRIBUTING.md)) ; évaluation du flake, lint + vérification des types + build de chaque app, `cargo fmt`/`clippy`/`test` sur le crate Tauri, actionlint, zizmor, audit des dépendances par [osv-scanner](https://google.github.io/osv-scanner/) ; le tout regroupé derrière le seul job `ci-required` |
+| `ci-sast.yml` | [CodeQL](https://codeql.github.com/docs/) toujours, [SonarQube Cloud](https://docs.sonarsource.com/sonarqube-cloud/) quand son token est défini ; voir [`.sast/README.md`](../../.sast/README.md) |
+| `check-conventional-commit-pr-title.yml` | le titre de la PR est un Conventional Commit (indicatif, non requis) |
+| `openssf-scorecard.yml` | [OpenSSF Scorecard](https://scorecard.dev/) chaque semaine ; les résultats vont sur la branche `openssf-update` et dans une issue avec un lien de PR en un clic. Le badge du README lit le résultat fusionné sur `main`. |
+| `release-please.yml` | garde ouverte une PR de release [release-please](https://github.com/googleapis/release-please) ; la fusionner crée le tag et publie la release |
+| `release-to-installer.yml` | à chaque release : construit les installateurs et les attache à la release qui l'a déclenché |
+| `make-pr-draft.yml` | optionnel (variable `MAKE_PR_DRAFT=true`) : les nouvelles PR démarrent en brouillon |
+| `notify-discord-review-requested.yml` | optionnel (secret `DISCORD_WEBHOOK_URL`) : publie les demandes de review dans un salon Discord |
 
-`.github/actions/setup-devshell` installs Nix and caches the store in the
-GitHub Actions cache (no account needed).
+`.github/actions/setup-devshell` installe Nix et met le store en cache dans
+le cache GitHub Actions (sans compte).
 
-## Secrets and variables
+## Secrets et variables
 
-| Name | Kind | Needed for |
-| ---- | ---- | ---------- |
-| `RELEASE_PLEASE_GITHUB_TOKEN` | secret, **required** | `release-please.yml`: fine-grained PAT or GitHub App token with *Contents* and *Pull requests* read/write. The built-in token is not used on purpose: releases it creates do not trigger `release-to-installer.yml`. |
-| `SONARQUBE_TOKEN` | secret | the SonarQube job; skipped when unset |
-| `SAST_REPORT_TOKEN` | secret | committing SAST reports to `main`; needs a ruleset bypass |
-| `DISCORD_WEBHOOK_URL` | secret | Discord review notifications |
-| `MAKE_PR_DRAFT` | variable | `true` makes new PRs drafts |
+| Nom | Type | Utile pour |
+| --- | ---- | ---------- |
+| `RELEASE_PLEASE_GITHUB_TOKEN` | secret, **requis** | `release-please.yml` : PAT fine-grained ou token de GitHub App avec *Contents* et *Pull requests* en lecture/écriture. Le token intégré n'est pas utilisé exprès : les releases qu'il crée ne déclenchent pas `release-to-installer.yml`. |
+| `SONARQUBE_TOKEN` | secret | le job SonarQube ; sauté s'il n'est pas défini |
+| `SAST_REPORT_TOKEN` | secret | commiter les rapports SAST sur `main` ; demande un contournement du ruleset |
+| `DISCORD_WEBHOOK_URL` | secret | les notifications de review sur Discord |
+| `MAKE_PR_DRAFT` | variable | `true` crée les nouvelles PR en brouillon |

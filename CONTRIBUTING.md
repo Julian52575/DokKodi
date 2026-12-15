@@ -1,41 +1,44 @@
-# Contributing
+# Contribuer
 
-Nothing reaches `main` except through a pull request that closes an issue.
-Set up the dev shell with the README's
-[Quick start for collaborators](./README.md#quick-start-for-collaborators),
-then follow the rules below and the [Code of Conduct](./CODE_OF_CONDUCT.md).
+Rien n'arrive sur `main` sans une pull request qui ferme une issue.
+Installez le shell de dev avec le
+[Démarrage rapide pour les contributeurs](./README.md#démarrage-rapide-pour-les-contributeurs)
+du README, puis suivez les règles ci-dessous et le
+[Code de conduite](./CODE_OF_CONDUCT.md).
 
-## From idea to release
+## De l'idée à la release
 
 ```mermaid
 flowchart LR
-    ISSUE["Issue"] --> BRANCH["Branch"] --> PR["Pull request"]
-    PR -- "checks green + 1 approval + squash" --> MAIN["main"]
-    MAIN -- "merge the Release PR" --> RELEASE["Release"]
+    ISSUE["Issue"] --> BRANCH["Branche"] --> PR["Pull request"]
+    PR -- "contrôles verts + 1 approbation + squash" --> MAIN["main"]
+    MAIN -- "fusion de la PR de release" --> RELEASE["Release"]
 ```
 
 ### 1. Issue
 
-Open one with a form (Feature, Bug, R&D or Debt). To report a vulnerability,
-use the private security advisory linked from the *New issue* page, never a
-public issue.
+Ouvrez-en une avec un formulaire (Feature, Bug, R&D ou Debt). Pour signaler
+une vulnérabilité, utilisez l'avis de sécurité privé proposé sur la page
+*New issue*, jamais une issue publique.
 
-### 2. Branch and commits
+### 2. Branche et commits
 
-- Branch from `main` (`feat/add-settings-page`, `42-fix-window-crash`); never
-  push to `main`, and rebase rather than merge `main` in.
-- **Commit messages and PR titles are
-  [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#summary)**:
-  `<type>[(scope)][!]: description`, lower-case, no trailing period, for
-  example `feat(mobile): add a settings screen`. Types: `feat fix docs style
-  refactor perf test build ci chore revert`; scopes: `desktop`, `mobile`,
+- Partez de `main` (`feat/add-settings-page`, `42-fix-window-crash`) ; ne
+  poussez jamais sur `main`, et rebasez plutôt que de fusionner `main`.
+- **Les messages de commit et les titres de PR sont des
+  [Conventional Commits](https://www.conventionalcommits.org/fr/v1.0.0/#résumé)** :
+  `<type>[(scope)][!]: description`, en minuscules, sans point final, par
+  exemple `feat(mobile): add a settings screen`. Types : `feat fix docs style
+  refactor perf test build ci chore revert` ; scopes : `desktop`, `mobile`,
   `ci`, `nix`, `docs`.
-  The type sets the next version: `fix` is a patch, `feat` a minor, `!` or a
-  `BREAKING CHANGE:` footer a major. Other types don't release.
+  Le type fixe la prochaine version : `fix` donne un patch, `feat` une
+  mineure, `!` ou un pied `BREAKING CHANGE:` une majeure. Les autres types ne
+  publient rien.
 
-- **Commits must be signed off** (`git commit -s`) and **signed**. One-time SSH
-  signing setup, then add the key on GitHub as a *Signing Key*
-  ([docs](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification)):
+- **Les commits doivent être signed-off** (`git commit -s`) **et signés**.
+  Configurez une fois la signature SSH, puis ajoutez la clé sur GitHub comme
+  *Signing Key*
+  ([documentation](https://docs.github.com/fr/authentication/managing-commit-signature-verification/about-commit-signature-verification)) :
 
   ```bash
   git config --global gpg.format ssh
@@ -43,110 +46,124 @@ public issue.
   git config --global commit.gpgsign true
   ```
 
-- **Recommended**: mark unfinished or suspicious code with a codetag, in every language:
-  `TAG: what is left`, for example
+- **Recommandé** : marquez le code inachevé ou douteux avec un codetag, dans
+  tous les langages : `TAG: what is left`, par exemple
   `// TODO: detect WebView2 crashes on Windows`.
-  Use `TODO` for missing work, `FIXME` for a known bug, `HACK` for a workaround, `XXX`
-  for risky code and `NOTE` for a warning; name the issue in the text when
-  there is one. A fixed format keeps them easy to find with `grep`.
+  `TODO` pour du travail manquant, `FIXME` pour un bug connu, `HACK` pour un
+  contournement, `XXX` pour du code risqué et `NOTE` pour un avertissement ;
+  citez l'issue dans le texte s'il y en a une. Un format fixe les rend faciles
+  à retrouver avec `grep`.
 
-The `commit-msg` hook checks all of this locally. See [signing key](https://docs.github.com/en/authentication/managing-commit-signature-verification/telling-git-about-your-signing-key) for more information.
+Le hook `commit-msg` vérifie tout cela en local. Voir
+[clé de signature](https://docs.github.com/fr/authentication/managing-commit-signature-verification/telling-git-about-your-signing-key)
+pour plus d'informations.
 
 ### 3. Pull request
 
-- Fill in the template and link the issue with `Closes #NNN`. The PR title
-  becomes the squash commit on `main`.
-- It needs 1 approval, every thread resolved, and the single required check
-  `ci-required` green on a branch up to date with `main`.
+- Remplissez le modèle et liez l'issue avec `Closes #NNN`. Le titre de la PR
+  devient le commit squashé sur `main`.
+- Il faut 1 approbation, tous les fils résolus, et le seul contrôle requis
+  `ci-required` au vert, sur une branche à jour avec `main`.
 
-### **Reading the CI feedback.**
+### Lire le retour de la CI
 
-Open the run's **Summary** page (the *Details*
-link on a check, then *Summary*). Every job writes a short result there, so
-you don't need the logs to see what happened:
+Ouvrez la page **Summary** du run (le lien *Details* d'un contrôle, puis
+*Summary*). Chaque job y écrit un court résultat, sans besoin des logs :
 
-- **Which jobs run** lists what the PR touched and what was skipped.
-- Each job has a one-line verdict (✅ passed, ❌ failed, ⚪ skipped); the test jobs add their test counts and coverage.  
-1. Mandatory jobs failure must be fixed.  
-2. Non-Mandatory jobs failure must be verified case-by-case, such as the collaborator rule's "documentation update" check. Reviewers are charged with looking into it. 
-2. Do not worry about skipped job.
-- **CI result** is the table behind `ci-required`.
+- **Which jobs run** liste ce que la PR a touché et ce qui a été sauté.
+- Chaque job a un verdict d'une ligne (✅ réussi, ❌ échoué, ⚪ sauté) ; les
+  jobs de test ajoutent leur nombre de tests et leur couverture.
+  1. L'échec d'un job obligatoire doit être corrigé.
+  2. L'échec d'un job non obligatoire s'examine au cas par cas, comme le
+     contrôle de mise à jour de la documentation. Les reviewers s'en chargent.
+  3. Un job sauté n'est pas un problème.
+- **CI result** est le tableau derrière `ci-required`.
 
-Only jobs whose files changed run on a PR; `ci-required` accepts a skip but
-never a failure. A change to `ci.yml`, a push to `main` and a manual run check
-everything.
+Sur une PR, seuls les jobs dont les fichiers ont changé tournent ;
+`ci-required` accepte un job sauté mais jamais un échec. Une modification de
+`ci.yml`, un push sur `main` et un lancement manuel vérifient tout.
 
-| Job | Runs when the PR touches | Reproduce locally |
-| --- | ------------------------ | ----------------- |
-| `node` (desktop) | `desktop/` outside `src-tauri/` | `just desktop-check` |
+| Job | Tourne quand la PR touche | Reproduire en local |
+| --- | ------------------------- | ------------------- |
+| `node` (desktop) | `desktop/` hors `src-tauri/` | `just desktop-check` |
 | `node` (mobile) | `mobile/` | `just mobile-check` |
-| `rust` (desktop) | `desktop/src-tauri/` or any `*.rs` | `just desktop-check` |
+| `rust` (desktop) | `desktop/src-tauri/` ou un `*.rs` | `just desktop-check` |
 | `devshell` | `flake.nix`, `flake.lock`, `nix/`, `justfile`, `.env.example` | `nix flake check --no-build` |
 | `workflow-lint`, `zizmor` | `.github/` | `just lint-workflows` |
-| `dependencies-audit` | a `package-lock.json` or `Cargo.lock` | bump the dependency |
+| `dependencies-audit` | un `package-lock.json` ou `Cargo.lock` | mettre à jour la dépendance |
 
-Also on every PR: `conventional-title` (advisory: ensure the title is a Conventional
-Commit), and  `ci-sast-required` (external tools audit: CodeQL, SonarQube; see
-[`.sast/README.md`](.sast/README.md)).
+Aussi sur chaque PR : `conventional-title` (indicatif : vérifie que le titre
+est un Conventional Commit), et `ci-sast-required` (audit par des outils
+externes : CodeQL, SonarQube ; voir [`.sast/README.md`](./.sast/README.md)).
 
 ### 4. Release
 
-Never by hand. release-please keeps a Release PR open with the next version
-and changelog; merging it tags the release, and `release-to-installer.yml`
-attaches `DokKodi-Desktop-linux-amd64.deb`, `DokKodi-Desktop-windows-x64.msi`
-and `DokKodi-Remote-android-universal.apk` to it.
+Jamais à la main. release-please garde ouverte une PR de release avec la
+prochaine version et le changelog ; la fusionner crée le tag de la release, et
+`release-to-installer.yml` y attache `DokKodi-Desktop-linux-amd64.deb`,
+`DokKodi-Desktop-windows-x64.msi` et `DokKodi-Remote-android-universal.apk`.
 
-## Code rules
+## Règles de code
 
-- **Tooling** comes from the Nix dev shell. Each tool lives in its own
-  `nix/<tool>.nix`, listed in `nix/tools.nix`, pinned to the latest release
-  that upstream publishes as a **prebuilt binary**, with a hash per platform
-  and a comment saying how to bump it: `nix develop` must only download,
-  never compile. Fall back, in order, to an official package (a PyPI wheel),
-  then to the newest `cache.nixos.org` build with its version asserted. Take
-  from nixpkgs directly only libraries with no upstream binary (Tauri's Linux
-  libraries, GStreamer, Mesa), and never override a nixpkgs package's source.
-- **Lockfiles** (`desktop/package-lock.json`, `mobile/package-lock.json`,
-  `desktop/src-tauri/Cargo.lock`) are committed; CI installs with `npm ci`.
-- **No OS-specific scripts**: helper scripts are Python 3 (standard library
-  only), so they run on Linux, macOS and Windows. `justfile` recipes stay
-  one-liners.
-- **Secrets** never go in git. A new variable goes in `.env.example` with a
-  safe placeholder; `change-me-*` values are generated by the dev shell.
-- **AI-assisted commits** carry a `Co-Authored-By:` trailer naming the
-  assistant, and are reviewed line by line before the PR.
+- **Les outils** viennent du shell de dev Nix. Chaque outil a son propre
+  `nix/<tool>.nix`, listé dans `nix/tools.nix`, épinglé à la dernière release
+  que l'éditeur publie en **binaire précompilé**, avec un hash par plateforme
+  et un commentaire qui explique comment le mettre à jour : `nix develop` doit
+  seulement télécharger, jamais compiler. À défaut, dans l'ordre : un paquet
+  officiel (une wheel PyPI), puis le build le plus récent de
+  `cache.nixos.org` avec sa version vérifiée. Ne prenez directement dans
+  nixpkgs que les bibliothèques sans binaire officiel (bibliothèques Linux de
+  Tauri, GStreamer, Mesa), et ne remplacez jamais la source d'un paquet
+  nixpkgs.
+- **Les lockfiles** (`desktop/package-lock.json`, `mobile/package-lock.json`,
+  `desktop/src-tauri/Cargo.lock`) sont commités ; la CI installe avec
+  `npm ci`.
+- **Pas de scripts propres à un OS** : les scripts utilitaires sont en
+  Python 3 (bibliothèque standard seulement), pour tourner sur Linux, macOS
+  et Windows. Les recettes du `justfile` tiennent sur une ligne.
+- **Les secrets** ne vont jamais dans git. Une nouvelle variable va dans
+  `.env.example` avec une valeur factice sans risque ; le shell de dev génère
+  les valeurs `change-me-*`.
+- **Les commits assistés par IA** portent un trailer `Co-Authored-By:` qui
+  nomme l'assistant, et sont relus ligne par ligne avant la PR.
 
 ### Workflows
 
-In `.github/`, run `just lint-workflows` (actionlint, zizmor, schema) before
-committing, and:
+Dans `.github/`, lancez `just lint-workflows` (actionlint, zizmor, schéma)
+avant de commiter, et :
 
-- pin every action to a full commit SHA with a matching `# vX.Y.Z` comment
-  (`pin-github-action` does this);
-- give least-privilege `permissions:` at workflow level, widened per job only
-  where needed;
-- set `timeout-minutes` on every job, make `step-security/harden-runner` each
-  job's first step, and use `persist-credentials: false` on every checkout;
-- never expand `${{ … }}` inside `run:`; pass it through `env:`;
-- make a new job mandatory by adding it to `ci-required.needs` in `ci.yml`,
-  never by editing `.github/rulesets/main.json`.
+- épinglez chaque action à un SHA de commit complet avec un commentaire
+  `# vX.Y.Z` qui correspond (`pin-github-action` le fait) ;
+- donnez des `permissions:` minimales au niveau du workflow, élargies par job
+  seulement si besoin ;
+- mettez `timeout-minutes` sur chaque job, `step-security/harden-runner` en
+  première étape de chaque job, et `persist-credentials: false` sur chaque
+  checkout ;
+- n'interpolez jamais `${{ … }}` dans `run:` ; passez par `env:` ;
+- rendez un nouveau job obligatoire en l'ajoutant à `ci-required.needs` dans
+  `ci.yml`, jamais en modifiant `.github/rulesets/main.json`.
 
 ## Documentation
 
-- **Write in French.** Every document is in French. Code, code comments,
-  commit messages and PR titles stay in English.
-- **Put it in `docs/`**, in a subfolder per area (`docs/desktop/`,
-  `docs/plugins/`, …). The only exception is a folder's `README.md`, which
-  stays next to the code it describes and links to `docs/` for the details.
-- **Link with relative paths** starting with `./` or `../`, never a full
-  GitHub URL, so links work in forks and offline.
-- **Update the docs in the same PR** as the change they describe. A ci check verifies it.
+- **Écrivez en français.** Toute la documentation est en français. Le code,
+  ses commentaires, les messages de commit et les titres de PR restent en
+  anglais.
+- **Rangez-la dans `docs/`**, dans un sous-dossier par domaine
+  (`docs/desktop/`, `docs/plugins/`, …). Seule exception : le `README.md`
+  d'un dossier, qui reste à côté du code qu'il décrit et renvoie vers `docs/`
+  pour les détails.
+- **Faites des liens relatifs**, commençant par `./` ou `../`, jamais une URL
+  GitHub complète, pour qu'ils marchent dans un fork et hors ligne.
+- **Mettez la documentation à jour dans la même PR** que le changement
+  qu'elle décrit. Un contrôle de la CI le vérifie.
 
-### Troubleshooting
+### Dépannage
 
-Hit a problem and solved it? Add a Markdown file under
-[`docs/troubleshooting/`](docs/troubleshooting/), in a subfolder per area,
-with the **Error** (what you saw), **Occurrences** (dates, environment),
-**Cause** and **Solution**, written for someone who wasn't there. Same cause
-as an existing entry? Add an occurrence to it instead. See
-[`nix/disk-space.md`](docs/troubleshooting/nix/disk-space.md) for an example.
+Vous avez rencontré un problème et l'avez résolu ? Ajoutez un fichier
+Markdown sous [`docs/troubleshooting/`](./docs/troubleshooting/), dans un
+sous-dossier par domaine, avec l'**Erreur** (ce que vous avez vu), les
+**Occurrences** (dates, environnement), la **Cause** et la **Solution**,
+écrit pour quelqu'un qui n'était pas là. Même cause qu'une entrée existante ?
+Ajoutez-y plutôt une occurrence. Voir
+[`nix/disk-space.md`](./docs/troubleshooting/nix/disk-space.md) pour un
+exemple.

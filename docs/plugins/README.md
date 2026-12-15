@@ -165,16 +165,16 @@ epikodi.register({
 
 | API (appelée par le plugin) | Demande | Notes |
 | --------------------------- | ------- | ----- |
-| `epikodi.fetchJson(url)` | `network` | https, hôte autorisé, adresses publiques seulement, **pas de redirection**, 2 Mo max (coupé pendant le téléchargement), les erreurs HTTP lèvent une exception |
-| `epikodi.fetchImage(url)` | `network` | mêmes règles, image/png, jpeg, webp ou gif (pas de SVG), 300 Ko max ; renvoie une URI `data:` à utiliser dans `ui` ou dans un résultat |
-| `epikodi.storage.get(key)` / `set(key, value)` / `remove(key)` | `storage` | valeurs texte, voir *Limites de ressources* |
+| `epikodi.fetchJson(url)` | `network` | https, hôte autorisé, **pas de redirection**, 2 Mo max (refusé avant le téléchargement quand le serveur annonce plus), les erreurs HTTP lèvent une exception |
+| `epikodi.fetchImage(url)` | `network` | mêmes règles, image/png, jpeg, webp ou gif, 300 Ko max ; renvoie une URI `data:` à utiliser dans `ui` ou dans un résultat |
+| `epikodi.storage.get(key)` / `set(key, value)` | `storage` | valeurs texte, 100 000 caractères max |
 | `epikodi.library.query({ kind?, text?, limit? })` | `library.read` | 50 éléments max `{ id, title, kind, year }` |
 | `epikodi.player.pause()` / `resume()` / `stop()` / `seek(seconds)` | `playback.control` | |
 | `epikodi.player.state()` | `playback.events` | `{ status, title, position }`, jamais l'adresse du flux |
 | `epikodi.settings.get()` | `settings` | valeurs par défaut du manifest, remplacées par celles de l'utilisateur |
 
 `setTimeout` et `setInterval` fonctionnent (c'est ainsi qu'un plugin se
-rafraîchit), dans les limites décrites plus bas. `fetch`, `XMLHttpRequest`, `WebSocket`, `importScripts`,
+rafraîchit). `fetch`, `XMLHttpRequest`, `WebSocket`, `importScripts`,
 `indexedDB` et les autres API d'E/S directes n'existent pas dans le worker.
 Votre code tourne dans sa propre portée : nommez vos variables comme vous
 voulez.
@@ -227,90 +227,54 @@ version, type, description ; les paquets invalides ne sont pas proposés) et
 installe celui choisi, avec la même étape de permissions qu'une installation
 depuis un fichier.
 
-## Aide de l'éditeur : les types
+## Tutoriel : votre premier plugin
 
-`plugins/epikodi.d.ts` décrit tout ce qu'un plugin peut appeler
-(`epikodi.ui.set`, les composants, les hooks, la permission que demande chaque
-appel). Commencez `main.js` par `// @ts-check` : votre éditeur (VS Code,
-WebStorm…) vérifie vos appels et les complète. `plugins/jsconfig.json`
-s'applique déjà à chaque dossier de plugin.
+1. Créez `plugins/hello/manifest.json` :
 
-```js
-// @ts-check
-/// <reference path="../epikodi.d.ts" />
-epikodi.ui.set("lockscreen", { type: "text", text: "x" });   // error: not a slot
-epikodi.ui.set("home.main", { type: "icon", name: "skull" }); // error: unknown icon
-```
-
-À savoir : un composant construit **à part** perd ses types littéraux
-(`type: "button"` devient `string`). Annotez-le :
-
-```js
-/** @type {UINode[]} */
-const controls = [{ type: "button", label: "Go", action: "go" }];
-```
-
-Un test vérifie avec ce fichier les plugins du dépôt qui portent
-`// @ts-check`, et que ses listes (slots, icônes, couleurs) correspondent à
-l'app : les types ne peuvent pas devenir obsolètes en silence.
-
-## Tutoriel : de zéro à un plugin qui marche
-
-Il faut le dépôt cloné et `just install` lancé (voir le README principal).
-Aucun autre outil.
-
-1. **Créez-le** à partir d'un modèle (`widget`, `source`, `metadata` ou `theme`) :
-
-   ```bash
-   just plugin-new hello widget
+   ```json
+   {
+     "id": "fr.myteam.hello", "name": "Hello", "version": "1.0.0", "author": "Me",
+     "description": "Says hello on the home screen.", "type": "widget",
+     "main": "main.js", "permissions": ["settings", "ui"], "slots": ["home.main"],
+     "settings": [{ "key": "name", "label": "Name", "type": "text", "default": "world" }]
+   }
    ```
 
-   Cela crée `plugins/hello/manifest.json` et `main.js`. Le modèle de widget
-   dessine une carte avec un bouton, lit un réglage et met à jour un composant
-   quand on appuie sur le bouton :
+2. Créez `plugins/hello/main.js` :
 
    ```js
-   // plugins/hello/main.js (generated, abridged)
+   let clicks = 0;
+
    async function draw() {
      const { name } = await epikodi.settings.get();
-     await epikodi.ui.set("home.main", {
+     epikodi.ui.set("home.main", {
        type: "stack", card: true, direction: "column", gap: 2,
        children: [
-         { type: "text", id: "message", text: `Hello, ${name}!`, size: "lg", bold: true },
+         { type: "text", id: "msg", text: `Hello, ${name}!`, size: "lg", bold: true },
          { type: "button", label: "Click me", action: "click", icon: "star" },
        ],
      });
    }
+
    epikodi.register({
      onAction(action) {
-       if (action === "click") return epikodi.ui.update("home.main", "message", { text: "Clicked!" });
+       if (action === "click") epikodi.ui.update("home.main", "msg", { text: `Clicked ${++clicks} times` });
      },
      onSettingsChanged: draw,
    });
+
    draw();
    ```
 
-2. **Modifiez** `manifest.json` : votre `id` (par exemple `fr.myteam.hello`),
-   la `description`, et les permissions dont votre code se sert vraiment
-   (l'utilisateur les voit, et tout le reste est refusé).
-3. **Vérifiez-le** : `just plugins-check` valide le manifest, le code et les
-   types, avec les règles que l'app applique au démarrage du plugin.
-4. **Empaquetez-le** : `just plugins-pack` écrit `plugins/dist/hello.epkg` (et
-   `SHA256SUMS`).
-5. **Installez-le** dans l'app : *Installer une extension…* (ou *Parcourir un
-   catalogue…* et choisissez `plugins/dist`), puis acceptez les permissions. La
-   carte apparaît. Cliquez sur le bouton : seul le texte change. *Réglages*
-   change `name` sans redémarrage.
-6. **Changez-le et recommencez** : modifiez, `just plugins-pack`, installez le
-   nouveau fichier. Seul votre plugin redémarre (augmentez la `version` pour
-   voir le déroulement d'une mise à jour).
+3. `just plugins-pack` construit `plugins/dist/hello.epkg`.
+4. Dans l'app : **Installer une extension…**, choisissez le fichier,
+   acceptez les permissions. La carte apparaît. Cliquez sur le bouton : seul
+   le texte change. Utilisez **Réglages** pour changer `name` : pas besoin de
+   redémarrer.
 
-Les autres modèles : un plugin `source` répond à `search(query)` avec des
-contenus lisibles et **sous licence**, un plugin `metadata` répond à
-`getMetadata(...)` ou `null`, un `theme` est un manifest avec des couleurs (pas
-de code). `plugins/meteo` (icône en haut à gauche + carte + cache hors ligne),
-`plugins/horloge` (met à jour un seul nœud) et `plugins/source-archive` sont
-des exemples complets.
+Voir `plugins/meteo` (icône en haut à gauche + carte + cache hors ligne) et
+`plugins/horloge` (une horloge qui met à jour un seul nœud) pour des exemples
+complets.
 
 ## Cycle de vie
 
@@ -320,69 +284,16 @@ des exemples complets.
 | Accepter | les permissions et hôtes acceptés sont enregistrés ; le plugin démarre |
 | Désactiver | le consentement est retiré et le worker est arrêté |
 | Thème | pas de consentement, rien ne tourne : *Utiliser* l'applique, désinstaller le thème actif rétablit celui par défaut |
-| Mettre à jour | installer le nouveau `.epkg` ; voir la règle plus haut. Seul ce plugin redémarre |
+| Mettre à jour | installer le nouveau `.epkg` ; voir la règle plus haut |
 | Désinstaller | worker arrêté ; dossier, consentement, réglages et données stockées supprimés |
 
 L'app envoie un ping à chaque plugin toutes les 2 s. Un plugin qui manque 3
 pings d'affilée (un `while (true) {}` n'importe où dans son code, même quand
 personne ne l'appelle) voit son worker arrêté et son interface effacée ; l'app
 continue de tourner et affiche un message. Le compte des pings ne dépend pas
-de l'horloge : un portable en veille ne tue rien. Activer, désactiver, mettre à
-jour ou retirer un plugin ne touche **que ce plugin** : les autres continuent
-de tourner, avec leur interface et leur état, sans être rechargés. Un plugin
-qui a planté n'est pas relancé par un changement sans rapport ; l'activer de
-nouveau, ou installer une nouvelle version, le relance. Un hook qui prend plus de
+de l'horloge : un portable en veille ne tue rien. Un hook qui prend plus de
 **10 s** (un réseau lent, par exemple) fait seulement échouer cet appel : le
 plugin continue de tourner.
-
-## Publier un plugin
-
-Un plugin se distribue sous forme de fichier `.epkg` (un zip). Le publier,
-c'est vérifier qu'il est correct, lui donner une version et mettre le fichier
-là où les utilisateurs le trouvent.
-
-**Avant de publier**
-
-1. `just plugins-check` passe (manifest, code, types).
-2. Le manifest ne demande **que** les permissions, hôtes et slots dont le code
-   se sert. Moins de permissions, c'est un écran de consentement plus court et
-   moins de raisons de refuser.
-3. Les contenus sont **légaux** : un plugin `source` donne une `license` pour
-   chaque résultat et ne renvoie jamais vers des contenus piratés. Respectez
-   les conditions des API appelées et citez-les comme elles le demandent
-   (`credit` dans un résultat). Ne copiez ni le nom, ni le logo, ni
-   l'interface d'un autre produit.
-4. `description`, `author` et une vraie `version` sont remplis. Les versions
-   suivent le [versionnage sémantique](https://semver.org/lang/fr/) :
-   `MAJEURE.MINEURE.CORRECTIF`. `just plugins-pack` refuse le reste.
-5. Aucun secret dans le code (une clé d'API dans `main.js` est lisible par
-   tous ceux qui installent le plugin).
-
-**Versions et mises à jour**
-
-- L'`id` ne change jamais ; la `version` augmente à chaque publication.
-  Installer un `.epkg` avec le même `id` est une mise à jour, et seul ce plugin
-  redémarre.
-- Mêmes permissions, hôtes et slots : la mise à jour démarre aussitôt. Une
-  permission, un hôte ou un slot **nouveau** : le plugin reste arrêté jusqu'à
-  ce que l'utilisateur accepte de nouveau. Évitez d'ajouter des permissions
-  dans un correctif.
-- Mettre à jour un plugin arrêté parce qu'il avait planté lui redonne une chance.
-
-**Où mettre le fichier**
-
-- Joignez `hello.epkg` à une release GitHub (ou à toute page de
-  téléchargement) avec la ligne du paquet dans `SHA256SUMS`, pour que les
-  utilisateurs puissent le vérifier : `sha256sum hello.epkg`.
-- Pour un groupe d'utilisateurs (une école, une famille), mettez les `.epkg`
-  dans un dossier partagé : ils le choisissent dans *Parcourir un catalogue…*
-  et installent depuis la liste (la version et la description sont affichées,
-  un paquet invalide n'est pas proposé).
-- Pour livrer un plugin **avec le projet**, mettez son dossier dans `plugins/` :
-  il est vérifié et empaqueté avec les autres, et ses tests tournent dans la CI.
-
-**Désinstaller** retire le plugin, son consentement, ses réglages et ses
-données stockées.
 
 ## Plugins livrés dans `plugins/`
 
@@ -413,109 +324,39 @@ la main.
 
 ## Modèle de sécurité
 
-Un plugin est du code non fiable, écrit par n'importe qui. Il tourne dans un
-Web Worker (pas de DOM, pas d'IPC Tauri) et ne parle à l'app qu'à travers
-`epikodi`. Les couches, de la plus forte à la plus faible :
+Défense en profondeur, de la plus forte à la plus faible :
 
-1. **CSP** (`tauri.conf.json`) : `connect-src` n'a aucun hôte externe (seule
-   exception, `http://127.0.0.1:*` pour les
-   [serveurs de l'app](../desktop/http-api.md), voir *Limites connues*),
-   `script-src 'self'` interdit `eval`, `new Function` et les scripts distants,
-   `img-src` n'a aucun hôte distant. Un Worker blob en hérite : même un plugin
-   qui trouverait `fetch` ne peut rien envoyer dehors. *C'est de la
-   configuration : `security-config.test.ts` échoue si quelqu'un l'assouplit.*
-2. **Une seule porte vers le réseau, en Rust** (`plugin_fetch`) : la webview
-   n'a **aucune permission HTTP**. Une requête de plugin est vérifiée en Rust
-   avec sa propre copie du consentement :
-   - l'utilisateur a accordé `network`, et l'adresse est en https ;
-   - l'hôte est dans le manifest installé **et** a été accepté ;
-   - c'est un nom DNS (pas d'adresse IP, pas de `localhost`, `.local` ni
-     `.internal`) ;
-   - **chaque adresse obtenue est publique** (votre NAS, votre routeur et
-     `localhost` sont refusés : SSRF), et Rust se connecte à l'adresse qu'il a
-     vérifiée (pas de seconde résolution : DNS rebinding) ;
-   - pas de redirection, 10 s au maximum, et le corps est coupé à la limite de
-     taille **pendant le téléchargement** (2 Mo de texte, 300 Ko d'image).
-3. **Consentement gardé par Rust** (`sync_grants`) : à chaque rechargement,
-   l'app dit à Rust exactement ce qui est accepté, et Rust oublie tout le
-   reste. Si Rust ne peut pas l'enregistrer, rien ne démarre.
-4. **Broker** (`Plugin.ts`) : chaque requête est vérifiée contre les
-   permissions, hôtes et slots acceptés, et contre les limites de ressources
-   ci-dessous. Les méthodes inconnues sont refusées, même si un plugin forge le
-   message à la main.
-5. **Sandbox** (`sandbox.ts`) : les API d'E/S sont retirées du worker **et de
-   chaque prototype au-dessus de lui**, les minuteurs sont bornés, et un code
-   qui contient `import()` ou `import.meta` est refusé au démarrage du plugin
-   (c'est de la syntaxe : impossible à retirer, et cela charge du code distant).
-6. **Les réponses sont validées** (`hooks.ts`, `theme.ts`, `ui/nodes.ts`) : un
+1. **Rust** : le paquet est validé avant toute écriture (manifest d'abord,
+   seulement `manifest.json`/`main.js`/`icon.png`, tailles plafonnées, pas de
+   chemins `../`) ; l'ancienne version n'est remplacée qu'une fois la nouvelle
+   entièrement écrite.
+2. **Broker** (`Plugin.ts`) : chaque requête est vérifiée contre les
+   permissions acceptées et les hôtes du manifest. Les méthodes inconnues
+   sont refusées, même si un plugin forge le message.
+3. **CSP** (`tauri.conf.json`) : `connect-src` n'a aucun hôte externe, et un
+   worker blob en hérite : un plugin qui trouverait un `fetch` serait quand
+   même bloqué.
+4. **Sandbox** (`sandbox.ts`) : les API d'E/S directes sont retirées du worker.
+5. **Les réponses sont validées** (`hooks.ts`, `theme.ts`, `ui/nodes.ts`) : un
    résultat de source demande une licence et un flux sur un hôte déclaré, un
    thème doit être lisible, les images doivent être intégrées (pas d'URL
-   distante), les composants viennent d'un vocabulaire fixe (pas de HTML, pas
-   de CSS).
-7. **Installation** (`store.rs`) : le manifest est validé avant toute
-   écriture ; seuls `manifest.json`, `main.js` et `icon.png` sont extraits,
-   5 Mo max chacun ; pas de chemins `../` ; l'ancienne version n'est remplacée
-   qu'une fois la nouvelle entièrement écrite.
+   distante).
+6. **Validation de l'interface** (`ui/nodes.ts`) : les composants d'un plugin
+   sont vérifiés contre un vocabulaire fixe (pas de HTML, pas de CSS, pas
+   d'images distantes, limites de taille et de profondeur) avant que React ne
+   les dessine. Un plugin ne peut dessiner que dans les slots qu'il a déclarés
+   et que l'utilisateur a acceptés.
 
-### Limites de ressources
+Limites connues, à garder en tête :
 
-| Ressource | Limite | En cas de dépassement |
-| --------- | ------ | --------------------- |
-| Plugin figé (boucle infinie) | 3 pings manqués, un toutes les 2 s | worker arrêté, utilisateur prévenu |
-| Requêtes au broker | 100 par seconde | worker arrêté, utilisateur prévenu |
-| Mises à jour de l'interface | 30 par seconde | l'appel échoue |
-| Requêtes réseau en cours | 6 | l'appel échoue |
-| Réponse réseau | 2 Mo de texte, 300 Ko d'image, 10 s | l'appel échoue (coupé pendant le téléchargement) |
-| Données stockées | 100 clés, 1 000 000 caractères au total, 100 000 par valeur, 64 par nom de clé | l'écriture échoue |
-| Minuteurs | 20 intervalles (250 ms min), 200 timeouts en attente, pas de minuteur sous forme de texte | l'appel échoue |
-| Arbre d'interface | 80 composants, profondeur 6, 20 éléments de liste | le surplus est ignoré |
-| Paquet | 5 Mo par fichier | installation refusée |
-
-### Mesuré, pas supposé
-
-[`docs/plugins/sandbox-probe/`](./sandbox-probe/README.md) lance environ
-vingt-cinq attaques depuis un plugin hostile dans un vrai Worker, avec un
-serveur espion qui enregistre chaque requête sortie. C'est un outil manuel,
-lancé dans **Chromium** (le moteur de WebView2 sous Windows) et dans
-**WebKitGTK 2.52.6** (le moteur de Tauri sous Linux) :
-
-| Configuration | Ce qui a atteint le serveur espion (Chromium comme WebKitGTK) |
-| ------------- | ------------------------------------------------------------- |
-| sandbox + CSP de Tauri | rien ; `eval`, `new Function` et `import()` sont bloqués dans le Worker : la CSP **s'applique** donc aux Workers blob dans les deux moteurs |
-| sandbox seule, sans CSP | `import()` (d'où la vérification de syntaxe au démarrage) |
-| première version de la sandbox, sans CSP | `fetch` par `Object.getPrototypeOf(self)`, et `import()` |
-
-La première ligne est celle qui compte : la CSP est la barrière, la sandbox et
-le broker sont de la défense en profondeur. L'app entière a aussi été chargée
-dans WebKitGTK avec la vraie CSP : les Workers démarrent, les plugins dessinent
-dans leurs slots, le seul accès réseau est `plugin_fetch`, les thèmes changent
-à chaud et le choix survit à un redémarrage. La porte réseau elle-même
-(`fetch.rs`) a été essayée contre de vrais serveurs HTTPS.
-
-### Limites connues
-
-- **La mémoire n'est pas plafonnée.** Un Worker peut être arrêté quand il se
-  fige ou inonde l'app, mais un plugin qui alloue lentement (en rendant la main
-  entre deux allocations) n'est pas détecté. Une vraie limite demanderait un
-  moteur JS embarqué côté Rust (par exemple QuickJS) : voir
-  [ADR 0001](../adr/0001-plugin-isolation.md).
-- Un plugin qui occupe le processeur tout en rendant souvent la main n'est pas
-  détecté non plus.
-- **Pas testé sous macOS** (WKWebView, proche de WebKitGTK mais pas
-  identique) : lancez-y une fois des attaques comme celles de `run.py`. Windows
-  (WebView2) est couvert par l'essai dans Chromium.
-- Les mesures ont utilisé un **faux backend Tauri** (les vraies commandes Rust
-  ont été testées à part) ; l'auteur de ce document n'a pas lancé l'app
-  complète dans la vraie coquille Tauri.
-- **La CSP laisse passer `127.0.0.1`**, dont l'interface a besoin pour le
-  serveur de médias (port aléatoire). Un plugin qui contournerait la sandbox et
-  retrouverait `fetch` pourrait donc joindre les serveurs locaux, et demander au
-  serveur de médias de contacter une adresse (`POST /sources`). Pour cette voie,
-  la seule barrière est la sandbox. Les mesures ci-dessus datent d'avant
-  cette exception.
-- Le consentement vit dans `localStorage` (l'interface) et est recopié dans
-  Rust. Une compromission de la webview elle-même (pas d'un plugin) pourrait le
-  changer.
+- Un Worker peut être arrêté sur un délai, mais sa **mémoire** n'est pas
+  plafonnée. Une vraie limite demanderait un moteur JS embarqué côté Rust
+  (par exemple QuickJS).
+- Le broker et le consentement (`localStorage`) vivent dans la webview, à
+  côté de l'interface. L'appel réseau lui-même passe par Rust, mais la
+  vérification de l'hôte se fait en JS.
+- `capabilities/default.json` autorise la webview à appeler n'importe quel
+  `https://*` via `plugin-http` ; seul le broker restreint cela par plugin.
 - La bibliothèque et le lecteur sont des substituts en mémoire (voir
   *Services de bibliothèque et de lecture*).
 - Un plugin ne peut pas encore ajouter d'écrans entiers ni d'entrées de menu,
