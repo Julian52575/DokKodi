@@ -1,43 +1,43 @@
 name: Debt
-description: It works, but the design or code carries technical debt that should be paid down
+description: Ça marche, mais la conception ou le code porte une dette technique à rembourser
 title: "[Debt] "
 labels: ["debt", "needs-triage"]
 body:
   - type: checkboxes
     attributes:
-      label: Pre-submit
+      label: Avant d'envoyer
       options:
-        - label: I searched open and closed issues and this is not a duplicate
+        - label: J'ai cherché dans les issues ouvertes et fermées, et ce n'est pas un doublon
           required: true
 
   - type: textarea
     attributes:
-      label: What's owed
-      description: The shortcut taken, or the upkeep that's fallen behind (e.g. a stale dependency) -- and where in the codebase it lives.
+      label: Ce qui est dû
+      description: Le raccourci pris, ou l'entretien en retard (par exemple une dépendance obsolète) -- et où il se trouve dans le code.
     validations:
       required: true
 
   - type: textarea
     attributes:
-      label: Cost it carries
-      description: What this makes slower, riskier, or harder to change today -- and what it will cost if left alone.
+      label: Ce que ça coûte
+      description: Ce que cela rend plus lent, plus risqué ou plus difficile à changer aujourd'hui -- et ce que cela coûtera si on le laisse.
     validations:
       required: true
 
   - type: textarea
     attributes:
-      label: Proposed cleanup
-      description: The shape of the fix, if you have one in mind.
+      label: Nettoyage proposé
+      description: La forme de la correction, si vous en avez une en tête.
     validations:
       required: false
 
   - type: dropdown
     attributes:
-      label: Interest accrual
-      description: How fast is this getting worse?
+      label: Intérêts accumulés
+      description: À quelle vitesse cela empire-t-il ?
       options:
-        - Low -- stable; annoying but not spreading
-        - Medium -- slows work in this area
-        - High -- actively blocking, or spreading into new code
+        - Faibles -- stable ; agaçant mais ne s'étend pas
+        - Moyens -- ralentit le travail dans cette zone
+        - Élevés -- bloque activement, ou s'étend au nouveau code
     validations:
       required: false
