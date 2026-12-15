@@ -1,0 +1,542 @@
+/* Home screen — layout of docs/graphic-gidelines §5. Sizes in rem follow the text scale. */
+
+.dk-home {
+    display: flex;
+    flex-direction: column;
+}
+
+/* --- Top bar ----------------------------------------------------------------------------- */
+
+.dk-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 1.5rem;
+    padding: 1rem 5%;
+    background: linear-gradient(to bottom, var(--dk-background) 70%, transparent);
+}
+
+.dk-search {
+    position: relative;
+    flex: 1 1 16rem;
+    max-width: 32rem;
+    margin-left: auto;
+}
+
+.dk-search__icon {
+    position: absolute;
+    top: 50%;
+    left: 0.9rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    transform: translateY(-50%);
+    color: var(--dk-gray);
+    pointer-events: none;
+}
+
+.dk-search input {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.5rem 2.75rem;
+    border: var(--dk-focus-width) solid var(--dk-border);
+    border-radius: var(--dk-radius);
+    background: var(--dk-secondary);
+    color: var(--dk-white);
+    font: inherit;
+    font-size: var(--dk-text-meta);
+}
+
+.dk-search input::placeholder {
+    color: var(--dk-gray);
+}
+
+.dk-search input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.dk-search input:focus-visible {
+    outline: none;
+    border-color: var(--dk-focus);
+}
+
+.dk-search__clear {
+    position: absolute;
+    top: 50%;
+    right: 0.4rem;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    transform: translateY(-50%);
+    border: 2px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--dk-gray);
+    cursor: pointer;
+}
+
+.dk-search__clear svg {
+    width: 1.1rem;
+    height: 1.1rem;
+}
+
+.dk-search__clear:focus-visible {
+    outline: none;
+    border-color: var(--dk-focus);
+    color: var(--dk-white);
+}
+
+.dk-topbar__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.dk-profile-chip {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 2.75rem;
+    padding: 0.25rem 0.9rem 0.25rem 0.25rem;
+    border: var(--dk-focus-width) solid transparent;
+    border-radius: 999px;
+    background: var(--dk-secondary);
+    color: var(--dk-white);
+    font: inherit;
+    font-size: var(--dk-text-meta);
+    cursor: pointer;
+}
+
+.dk-profile-chip:hover {
+    background: var(--dk-secondary-strong);
+}
+
+.dk-profile-chip:focus-visible {
+    outline: none;
+    border-color: var(--dk-focus);
+}
+
+.dk-profile-chip__avatar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background: var(--avatar-color, var(--dk-blue));
+    font-weight: 700;
+}
+
+.dk-profile-chip__badge {
+    padding: 0.1rem 0.5rem;
+    border-radius: 6px;
+    background: var(--dk-red);
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+/* --- Main area ---------------------------------------------------------------------------- */
+
+.dk-home__main {
+    display: flex;
+    flex-direction: column;
+    gap: 2.5rem;
+    padding: 0.5rem 5% 4rem;
+}
+
+.dk-home__warning {
+    align-items: center;
+}
+
+.dk-home__warning ul {
+    margin: 0.25rem 0 0;
+    padding-left: 1.25rem;
+}
+
+.dk-home__warning > div:nth-child(2) {
+    flex: 1;
+}
+
+.dk-home__warning-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.dk-home__hint,
+.dk-home__no-results {
+    margin: 0;
+    color: var(--dk-gray);
+    font-size: var(--dk-text-meta);
+}
+
+.dk-home__no-results {
+    font-size: var(--dk-text-body);
+    padding: 3rem 0;
+    text-align: center;
+}
+
+.dk-tag {
+    display: inline-block;
+    padding: 0.1rem 0.5rem;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.dk-progress {
+    height: 8px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.dk-progress > span {
+    display: block;
+    height: 100%;
+    background: var(--dk-blue);
+}
+
+/* --- Featured banner: about the upper third of the screen -------------------------------- */
+
+.dk-hero {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    min-height: max(20rem, 36vh);
+    overflow: hidden;
+    border-radius: calc(var(--dk-radius) * 1.5);
+    background: var(--dk-secondary);
+    isolation: isolate;
+}
+
+.dk-hero__backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--dk-poster);
+}
+
+.dk-hero__backdrop img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Keeps the text readable on any artwork (4.5:1). */
+.dk-hero__backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+        linear-gradient(to right, rgba(15, 17, 23, 0.95) 0%, rgba(15, 17, 23, 0.7) 45%, rgba(15, 17, 23, 0.1) 100%),
+        linear-gradient(to top, rgba(15, 17, 23, 0.9), transparent 60%);
+}
+
+:root[data-dk-contrast="high"] .dk-hero__backdrop::after {
+    background: rgba(0, 0, 0, 0.85);
+}
+
+:root[data-dk-contrast="high"] .dk-hero {
+    border: 2px solid var(--dk-border);
+}
+
+.dk-hero__content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    max-width: 42rem;
+    padding: 2.5rem;
+}
+
+.dk-hero__eyebrow {
+    margin: 0;
+    color: var(--dk-focus);
+    font-size: var(--dk-text-meta);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.dk-hero__title {
+    margin: 0;
+    font-size: clamp(2rem, 4vw, var(--dk-text-h1));
+    font-weight: 700;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+
+.dk-hero__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin: 0;
+    color: var(--dk-gray);
+    font-size: var(--dk-text-meta);
+    font-weight: 500;
+}
+
+.dk-hero__synopsis {
+    margin: 0;
+    font-size: var(--dk-text-body);
+}
+
+.dk-hero__progress {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    color: var(--dk-gray);
+    font-size: var(--dk-text-meta);
+}
+
+.dk-hero__progress .dk-progress {
+    flex: 0 1 18rem;
+}
+
+.dk-hero__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-top: 0.5rem;
+}
+
+.dk-btn--large {
+    min-height: 3.25rem;
+    padding: 0.75rem 1.75rem;
+    font-size: 1.125rem;
+}
+
+/* --- Carousels --------------------------------------------------------------------------- */
+
+.dk-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.dk-row__title {
+    margin: 0;
+    font-size: var(--dk-text-h2);
+    font-weight: 600;
+}
+
+.dk-row__list {
+    display: flex;
+    gap: 1.25rem;
+    margin: 0;
+    /* room for the focused card to grow without being clipped */
+    padding: 1rem 0.75rem 1.5rem;
+    margin-inline: -0.75rem;
+    overflow-x: auto;
+    list-style: none;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    scrollbar-color: var(--dk-secondary-strong) transparent;
+}
+
+.dk-row__list > li {
+    flex: none;
+    scroll-snap-align: start;
+}
+
+/* Media card: transparent border and 90% opacity; focused = amber border, ×1.08, shadow. */
+.dk-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: 12rem;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--dk-white);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    opacity: 0.9;
+    transition:
+        transform var(--dk-duration) ease,
+        opacity var(--dk-duration) ease;
+}
+
+.dk-card__poster {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 2 / 3;
+    overflow: hidden;
+    border: var(--dk-focus-width) solid transparent;
+    border-radius: var(--dk-radius);
+    background: var(--dk-poster, var(--dk-secondary));
+    transition:
+        border-color var(--dk-duration) ease,
+        box-shadow var(--dk-duration) ease;
+}
+
+.dk-card__poster img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.dk-card__initials {
+    font-size: 3rem;
+    font-weight: 800;
+    color: rgba(255, 255, 255, 0.85);
+    letter-spacing: -0.04em;
+}
+
+.dk-card__format {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    background: rgba(0, 0, 0, 0.65);
+    color: var(--dk-white);
+    border-color: transparent;
+}
+
+.dk-card__progress {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 6px;
+    background: rgba(0, 0, 0, 0.6);
+}
+
+.dk-card__progress > span {
+    display: block;
+    height: 100%;
+    background: var(--dk-blue);
+}
+
+.dk-card__title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 1.125rem;
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+.dk-card__meta {
+    color: var(--dk-gray);
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.dk-card:hover,
+.dk-card:focus-visible {
+    outline: none;
+    opacity: 1;
+    transform: scale(var(--dk-focus-scale));
+}
+
+.dk-card:hover .dk-card__poster {
+    border-color: var(--dk-border);
+}
+
+.dk-card:focus-visible .dk-card__poster {
+    border-color: var(--dk-focus);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.8);
+}
+
+/* --- Loading, error and empty states ----------------------------------------------------- */
+
+.dk-loading {
+    display: flex;
+    flex-direction: column;
+    gap: 2.5rem;
+}
+
+.dk-skeleton {
+    border-radius: var(--dk-radius);
+    background: var(--dk-secondary);
+    animation: dk-pulse 1.6s ease-in-out infinite;
+}
+
+.dk-skeleton--hero {
+    min-height: max(20rem, 36vh);
+}
+
+.dk-skeleton--title {
+    width: 14rem;
+    height: 2rem;
+}
+
+.dk-skeleton-row {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.dk-skeleton-row__cards {
+    display: flex;
+    gap: 1.25rem;
+    overflow: hidden;
+}
+
+.dk-skeleton--card {
+    flex: none;
+    width: 12rem;
+    aspect-ratio: 2 / 3;
+}
+
+.dk-state {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1.25rem;
+    max-width: 44rem;
+    margin: 3rem auto;
+}
+
+.dk-state p {
+    margin: 0;
+}
+
+.dk-state__title {
+    margin: 0;
+    font-size: var(--dk-text-h3);
+    font-weight: 600;
+}
+
+.dk-state--empty {
+    align-items: center;
+    text-align: center;
+    font-size: var(--dk-text-body);
+    color: var(--dk-gray);
+}
+
+.dk-state--empty .dk-state__title {
+    color: var(--dk-white);
+    font-size: var(--dk-text-h2);
+}
+
+.dk-state__icon {
+    width: 4rem;
+    height: 4rem;
+    color: var(--dk-blue);
+}
+
+@media (max-width: 720px) {
+    .dk-topbar__label {
+        display: none;
+    }
+
+    .dk-hero__content {
+        padding: 1.5rem;
+    }
+
+    .dk-card,
+    .dk-skeleton--card {
+        width: 9.5rem;
+    }
+}

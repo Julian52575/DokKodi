@@ -1,4 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
+import { mediaBaseUrl, request, type RequestOptions } from "@/services/api/client";
+import { ApiError, toApiError } from "@/services/api/errors";
 
 export type MediaSource = { id: string; name: string; address: string; kind: string; mediaCount: number };
 export type MediaEntry = { id: string; title: string; kind: "video" | "audio"; mime: string };
@@ -16,14 +17,22 @@ const MESSAGES: Record<string, string> = {
   server_down: "Impossible de contacter le serveur de médias de l'application.",
 };
 
-export class SourceError extends Error {
-  constructor(
-    readonly code: string,
-    readonly detail = "",
-  ) {
-    super(MESSAGES[code] ?? `Erreur inattendue (${code}).`);
+/** An `ApiError` with a ready-made French sentence, for the sources panel. */
+export class SourceError extends ApiError {
+  constructor(code: string, detail = "", status?: number) {
+    super(code, detail, status);
+    this.name = "SourceError";
+    this.message = MESSAGES[code] ?? `Erreur inattendue (${code}).`;
   }
 }
+
+const asSourceError = (e: unknown) => {
+  const a = toApiError(e);
+  return a instanceof SourceError ? a : new SourceError(a.code, a.detail, a.status);
+};
+
+/** Browsing walks the NAS's whole tree: a big catalog takes a while. */
+const BROWSE_TIMEOUT_MS = 120_000;
 
 const STORAGE_KEY = "dokkodi.sources";
 
@@ -38,35 +47,20 @@ export const savedAddresses = (): string[] => {
 };
 const saveAddresses = (a: string[]) => localStorage.setItem(STORAGE_KEY, JSON.stringify([...new Set(a)]));
 
-let base: Promise<string> | null = null;
-export function mediaBase(): Promise<string> {
-  base ??= invoke<{ mediaPort: number } | null>("server_info").then((info) => {
-    if (!info) {
-      base = null;
-      throw new SourceError("server_down");
-    }
-    return `http://127.0.0.1:${info.mediaPort}`;
-  });
-  return base;
-}
+export const mediaBase = (): Promise<string> => mediaBaseUrl().catch((e: unknown) => {
+  throw asSourceError(e);
+});
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${await mediaBase()}${path}`, init).catch(() => {
-    throw new SourceError("server_down");
+/** Every route goes through the shared client (`services/api/client.ts`). */
+const call = <T>(path: string, options?: RequestOptions) =>
+  request<T>(path, options).catch((e: unknown) => {
+    throw asSourceError(e);
   });
-  if (res.ok) return (res.status === 204 ? undefined : await res.json()) as T;
-  const body = (await res.json().catch(() => ({}))) as { error?: string; detail?: string };
-  throw new SourceError(body.error ?? `http_${res.status}`, body.detail);
-}
 
 export const listSources = () => call<MediaSource[]>("/sources");
 
 export async function addSource(address: string): Promise<MediaSource> {
-  const source = await call<MediaSource>("/sources", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ address }),
-  });
+  const source = await call<MediaSource>("/sources", { method: "POST", body: { address }, timeoutMs: BROWSE_TIMEOUT_MS });
   saveAddresses([...savedAddresses(), source.address]);
   return source;
 }
@@ -78,7 +72,8 @@ export async function removeSource(source: MediaSource): Promise<void> {
   });
 }
 
-export const listMedia = (sourceId: string) => call<MediaEntry[]>(`/sources/${sourceId}/media`);
+export const listMedia = (sourceId: string, signal?: AbortSignal) =>
+  call<MediaEntry[]>(`/sources/${sourceId}/media`, { signal, timeoutMs: BROWSE_TIMEOUT_MS });
 
 /** DLNA ids hold `$` and `/`, hence the encoding. */
 export const mediaUrl = (b: string, sourceId: string, mediaId: string) => `${b}/sources/${sourceId}/media/${encodeURIComponent(mediaId)}`;

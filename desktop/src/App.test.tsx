@@ -9,7 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 
-import App from "./App";
+import App from "./MediaCenter";
 
 // Most tests drive the plugin panels, which live in the second section.
 function renderApp(section: "videos" | "extensions" = "extensions") {

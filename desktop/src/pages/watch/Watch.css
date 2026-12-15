@@ -1,0 +1,45 @@
+.dk-watch {
+    display: flex;
+    flex-direction: column;
+    background: #000000;
+}
+
+.dk-watch__bar {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    padding: 1rem 2rem;
+}
+
+.dk-watch__title {
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--dk-text-h3);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dk-watch__stage {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    padding: 0 2rem 2rem;
+}
+
+.dk-watch__video {
+    width: 100%;
+    max-height: calc(100vh - 7rem);
+    border-radius: var(--dk-radius);
+    background: #000000;
+}
+
+.dk-watch__video:focus-visible {
+    outline: var(--dk-focus-width) solid var(--dk-focus);
+    outline-offset: 4px;
+}
+
+.dk-watch__loading {
+    color: var(--dk-gray);
+    font-size: var(--dk-text-body);
+}

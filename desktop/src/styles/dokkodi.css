@@ -1,0 +1,229 @@
+/*
+ * DokKodi theme: the tokens of docs/graphic-gidelines and the accessibility modes.
+ * PreferencesProvider sets on <html>: data-dk-contrast, data-dk-motion, data-dk-font,
+ * the font size (text scale: every size below is in rem) and the color-blindness filter.
+ */
+
+:root {
+    --dk-background: #0F1117;
+    --dk-secondary: #1E222D;
+    --dk-secondary-strong: #272C3A;
+    --dk-blue: #3B82F6;
+    --dk-amber: #F59E0B;
+    --dk-focus: var(--dk-amber);
+    --dk-white: #FFFFFF;
+    --dk-gray: #9CA3AF;
+    --dk-red: #EF4444;
+    --dk-border: rgba(255, 255, 255, 0.08);
+    --dk-on-accent: #000000;
+
+    --dk-font: "Inter", "SF Pro Display", "Geist Variable", system-ui, sans-serif;
+    --dk-radius: 12px;
+    --dk-focus-width: 3px;
+    --dk-focus-scale: 1.08;
+    --dk-duration: 180ms;
+
+    /* TV typography scale (16 px = 1 rem before the text scale) */
+    --dk-text-h1: 3rem;
+    --dk-text-h2: 2rem;
+    --dk-text-h3: 1.5rem;
+    --dk-text-body: 1.25rem;
+    --dk-text-meta: 1rem;
+}
+
+:root[data-dk-contrast="high"] {
+    --dk-background: #000000;
+    --dk-secondary: #000000;
+    --dk-secondary-strong: #111111;
+    --dk-focus: #FFFF00;
+    --dk-gray: #E5E7EB;
+    --dk-border: #FFFFFF;
+    --dk-focus-width: 4px;
+}
+
+:root[data-dk-motion="reduced"] {
+    --dk-focus-scale: 1;
+    --dk-duration: 0ms;
+}
+
+:root[data-dk-motion="reduced"] *,
+:root[data-dk-motion="reduced"] *::before,
+:root[data-dk-motion="reduced"] *::after {
+    animation-duration: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0ms !important;
+    scroll-behavior: auto !important;
+}
+
+:root[data-dk-font="system"] {
+    --dk-font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+}
+
+:root[data-dk-font="readable"] {
+    --dk-font: "Atkinson Hyperlegible", "Atkinson Hyperlegible Next", Verdana, "DejaVu Sans", Tahoma, sans-serif;
+}
+
+:root[data-dk-font="dyslexic"] {
+    --dk-font: "OpenDyslexic", "Comic Neue", "Comic Sans MS", "Lexend", Verdana, sans-serif;
+}
+
+body {
+    font-family: var(--dk-font);
+}
+
+/* --- Shared building blocks ------------------------------------------------------------- */
+
+.dk-page {
+    min-height: 100vh;
+    background: var(--dk-background);
+    color: var(--dk-white);
+    font-family: var(--dk-font);
+    line-height: 1.5;
+}
+
+.dk-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.dk-logo {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--dk-white);
+    text-decoration: none;
+}
+
+.dk-logo__symbol {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: var(--dk-radius);
+    background: var(--dk-blue);
+    font-size: 1.5rem;
+    font-weight: 800;
+}
+
+.dk-logo__name {
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+}
+
+.dk-logo__name span {
+    color: var(--dk-blue);
+}
+
+/* Action buttons: 12 px radius; selected = bright background with black text. */
+.dk-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 1.25rem;
+    border: var(--dk-focus-width) solid transparent;
+    border-radius: var(--dk-radius);
+    background: var(--dk-secondary);
+    color: var(--dk-white);
+    font: inherit;
+    font-size: var(--dk-text-meta);
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+        background var(--dk-duration) ease,
+        color var(--dk-duration) ease,
+        border-color var(--dk-duration) ease,
+        transform var(--dk-duration) ease;
+}
+
+.dk-btn svg {
+    flex: none;
+    width: 1.25em;
+    height: 1.25em;
+}
+
+.dk-btn--primary {
+    background: var(--dk-white);
+    color: var(--dk-on-accent);
+}
+
+.dk-btn--ghost {
+    background: transparent;
+    border-color: var(--dk-border);
+}
+
+.dk-btn--icon {
+    padding: 0.5rem;
+    min-width: 2.75rem;
+}
+
+.dk-btn:hover {
+    background: var(--dk-secondary-strong);
+}
+
+.dk-btn--primary:hover {
+    background: #E5E7EB;
+}
+
+.dk-btn:focus-visible {
+    outline: none;
+    background: var(--dk-focus);
+    border-color: var(--dk-focus);
+    color: var(--dk-on-accent);
+}
+
+.dk-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.dk-alert {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-start;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--dk-red);
+    border-left-width: 6px;
+    border-radius: var(--dk-radius);
+    background: color-mix(in srgb, var(--dk-red) 12%, var(--dk-background));
+    color: var(--dk-white);
+    font-size: var(--dk-text-meta);
+}
+
+.dk-alert svg {
+    flex: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    color: var(--dk-red);
+}
+
+@keyframes dk-pulse {
+    0%,
+    100% {
+        opacity: 0.55;
+    }
+    50% {
+        opacity: 0.9;
+    }
+}
+
+/* A profile picture fills its avatar (circle or rounded square: the radius is inherited). */
+.dk-avatar-image {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: cover;
+}

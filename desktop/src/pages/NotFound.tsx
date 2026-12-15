@@ -1,21 +1,25 @@
 import { useNavigate } from "react-router-dom";
+import { useT } from "@/preferences/context";
+import "@/styles/dokkodi.css";
+import "./profiles/ProfilePages.css";
 
 export default function NotFound() {
     const navigate = useNavigate();
+    const t = useT();
 
     return (
         <main className="profile-page">
             <section className="profile-content">
                 <h1>404</h1>
                 <p className="profile-subtitle">
-                    Not Found. The page you are looking for does not exist.
+                    {t("notFound.body")}
                 </p>
 
                 <button
                     className="create-button"
                     onClick={() => navigate("/profiles")}
                 >
-                    Back to Profiles
+                    {t("notFound.back")}
                 </button>
             </section>
         </main>
