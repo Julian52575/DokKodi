@@ -191,6 +191,7 @@ pub fn uninstall(root: &Path, id: &str) -> Result<(), String> {
     if !valid_id(id) {
         return Err("id invalide".into());
     }
+    super::grants::revoke(root, id);
     fs::remove_dir_all(root.join(id)).map_err(|e| e.to_string())
 }
 

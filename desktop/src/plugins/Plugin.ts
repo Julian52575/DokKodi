@@ -1,4 +1,4 @@
-import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { invoke } from "@tauri-apps/api/core";
 import { BOOTSTRAP } from "./sandbox";
 import { getServices, type MediaKind } from "./services";
 import { loadSettings } from "./settings";
@@ -10,6 +10,7 @@ const NEED: Record<string, Permission> = {
   fetch: "network",
   "storage.get": "storage",
   "storage.set": "storage",
+  "storage.remove": "storage",
   "settings.get": "settings",
   "ui.set": "ui",
   "ui.update": "ui",
@@ -23,16 +24,21 @@ const NEED: Record<string, Permission> = {
   "player.state": "playback.events",
 };
 const KINDS: MediaKind[] = ["movie", "episode", "track", "podcast"];
-const MAX_IMAGE_BYTES = 300_000;
-const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+
+// Resource limits (a plugin that exceeds them is refused, or stopped when it floods).
+const MAX_REQUESTS_PER_SECOND = 100; // all requests together: beyond this the plugin is stopped
+const MAX_NETWORK_IN_FLIGHT = 6;
+const MAX_STORAGE_KEYS = 100;
+const MAX_STORAGE_KEY_CHARS = 64;
+const MAX_STORAGE_TOTAL_CHARS = 1_000_000;
 
 export const HOOK_TIMEOUT_MS = 10_000;
 export const PING_EVERY_MS = 2_000;
 const MAX_MISSED_PINGS = 3;
 export const DEAD_AFTER_MS = PING_EVERY_MS * MAX_MISSED_PINGS;
 const MAX_UI_CALLS_PER_SECOND = 30;
-const MAX_RESPONSE_CHARS = 2_000_000;
-const MAX_STORED_CHARS = 100_000;
+const MAX_RESPONSE_CHARS = 2_000_000; // also enforced while downloading, in Rust
+const MAX_STORED_CHARS = 100_000; // one value
 
 type Params = Record<string, unknown>;
 type Pending = { ok: (v: unknown) => void; ko: (e: Error) => void; timer: number };
@@ -52,6 +58,8 @@ export class Plugin {
   private missedPings = 0;
   private watchdog: number;
   private uiWindow = { start: 0, calls: 0 };
+  private requestWindow = { start: 0, calls: 0 };
+  private networkInFlight = 0;
 
   constructor(
     public manifest: Manifest,
@@ -128,6 +136,11 @@ export class Plugin {
       if (m.error) p.ko(new Error(m.error));
       else p.ok(m.result);
     } else if (m.type === "req") {
+      const now = Date.now();
+      if (now - this.requestWindow.start > 1000) this.requestWindow = { start: now, calls: 0 };
+      if (++this.requestWindow.calls > MAX_REQUESTS_PER_SECOND) {
+        return this.crash(`trop de requêtes (plus de ${MAX_REQUESTS_PER_SECOND} par seconde)`);
+      }
       try {
         const result = await this.broker(m.method, m.params ?? {});
         if (!this.dead) this.worker.postMessage({ type: "res", id: m.id, result });
@@ -147,25 +160,22 @@ export class Plugin {
 
     switch (method) {
       case "fetch": {
-        const res = await this.get(p.url, MAX_RESPONSE_CHARS);
-        const body = await res.text();
+        const body = await this.get(p.url, "text");
         if (body.length > MAX_RESPONSE_CHARS) throw new Error("réponse trop volumineuse");
         return body;
       }
       case "image": {
-        const res = await this.get(p.url, MAX_IMAGE_BYTES);
-        const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
-        if (!IMAGE_TYPES.includes(type)) throw new Error("ce n'est pas une image acceptée");
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        if (bytes.length > MAX_IMAGE_BYTES) throw new Error("image trop volumineuse");
-        let binary = "";
-        for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-        return `data:${type};base64,${btoa(binary)}`;
+        const uri = await this.get(p.url, "image");
+        if (!/^data:image\/(png|jpeg|webp|gif);base64,/.test(uri)) throw new Error("ce n'est pas une image acceptée");
+        return uri;
       }
       case "storage.get":
         return localStorage.getItem(`${ns}data:${String(p.key)}`);
       case "storage.set":
-        localStorage.setItem(`${ns}data:${String(p.key)}`, String(p.value).slice(0, MAX_STORED_CHARS));
+        this.store(`${ns}data:`, String(p.key), String(p.value).slice(0, MAX_STORED_CHARS));
+        return true;
+      case "storage.remove":
+        localStorage.removeItem(`${ns}data:${String(p.key)}`);
         return true;
       case "settings.get":
         return loadSettings(this.manifest);
@@ -191,17 +201,44 @@ export class Plugin {
     }
   }
 
-  /** The only network door: https, a host from the manifest, no redirect, HTTP errors throw. */
-  private async get(rawUrl: unknown, maxBytes: number): Promise<Response> {
+  /**
+   * The only network door. Checked here to fail fast, then AGAIN in Rust (`plugin_fetch`), which
+   * keeps its own copy of the consent and does the real request: https, host from the manifest,
+   * public addresses only, no redirect, size and time limits.
+   */
+  private async get(rawUrl: unknown, kind: "text" | "image"): Promise<string> {
     const u = new URL(String(rawUrl));
     const hosts = this.manifest.network?.hosts ?? [];
     if (u.protocol !== "https:" || !hosts.includes(u.hostname)) throw new Error(`hôte non autorisé : ${u.hostname}`);
-    // No redirects: an allowed host could otherwise bounce us to a forbidden one.
-    const res = await tauriFetch(u.toString(), { maxRedirections: 0 });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    // refuse before downloading when the server announces a huge body
-    if (Number(res.headers.get("content-length")) > maxBytes) throw new Error("réponse trop volumineuse");
-    return res;
+    if (this.networkInFlight >= MAX_NETWORK_IN_FLIGHT) throw new Error("trop de requêtes réseau simultanées");
+    this.networkInFlight++;
+    try {
+      return await invoke<string>("plugin_fetch", { id: this.manifest.id, url: u.toString(), kind });
+    } finally {
+      this.networkInFlight--;
+    }
+  }
+
+  /** Writes a value of the plugin's private storage, within its quota (keys, size). */
+  private store(prefix: string, key: string, value: string) {
+    if (key.length === 0 || key.length > MAX_STORAGE_KEY_CHARS) throw new Error("nom de clé invalide");
+    let keys = 0;
+    let chars = 0;
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)!;
+      if (k.startsWith(prefix) && k !== prefix + key) {
+        keys++;
+        chars += k.length + (localStorage.getItem(k)?.length ?? 0);
+      }
+    }
+    if (keys + 1 > MAX_STORAGE_KEYS || chars + key.length + value.length > MAX_STORAGE_TOTAL_CHARS) {
+      throw new Error("quota de stockage dépassé");
+    }
+    try {
+      localStorage.setItem(prefix + key, value);
+    } catch {
+      throw new Error("stockage plein");
+    }
   }
 
   private async library(p: Params) {

@@ -7,7 +7,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 
 import App from "./App";
 import { accept, stopAll } from "./plugins/loader";
@@ -19,12 +18,13 @@ import { makeManifest } from "./test-utils/manifest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
 
 type OnDisk = { manifest: Manifest; code: string };
 let disk: OnDisk[] = [];
 let nextInstall: OnDisk | null = null; // what "install_plugin" will put on the disk
 let catalogData: unknown[] = []; // what "list_catalog" returns
+// Stands for Rust's `plugin_fetch` (the only network door of plugins): (url, kind) => body or data URI
+const net = vi.fn<(url: string, kind: string) => Promise<string>>();
 
 // The real plugins of the repository (plugins/<name>/manifest.json + main.js)
 const pluginsDir = resolve(dirname(fileURLToPath(import.meta.url)), "../../plugins");
@@ -40,8 +40,7 @@ const simple = (over: Partial<Manifest>, text: string): OnDisk => ({
   code: `epikodi.ui.set("home.main", { type: "text", text: ${text} })`,
 });
 
-const json = (body: unknown) =>
-  ({ ok: true, status: 200, headers: new Headers(), text: async () => JSON.stringify(body) }) as unknown as Response;
+const json = (body: unknown) => JSON.stringify(body);
 const weather = (temp: number) => async (url: unknown) =>
   String(url).includes("geocoding")
     ? json({ results: [{ name: "Paris", latitude: 48.85, longitude: 2.35 }] })
@@ -57,7 +56,7 @@ beforeEach(() => {
   catalogData = [];
   nextInstall = null;
   vi.mocked(open).mockReset().mockImplementation(async (opts) => ((opts as { directory?: boolean } | undefined)?.directory ? "/cat" : "/tmp/x.epkg"));
-  vi.mocked(tauriFetch).mockReset().mockImplementation(weather(12.4));
+  net.mockReset().mockImplementation(weather(12.4));
   vi.mocked(invoke).mockReset().mockImplementation(async (cmd, args) => {
     if (cmd === "list_plugins") return disk;
     if (cmd === "install_plugin") {
@@ -66,6 +65,11 @@ beforeEach(() => {
       return nextInstall.manifest;
     }
     if (cmd === "list_catalog") return catalogData;
+    if (cmd === "sync_grants") return;
+    if (cmd === "plugin_fetch") {
+      const a = args as { url: string; kind: string };
+      return net(a.url, a.kind);
+    }
     if (cmd === "uninstall_plugin") {
       disk = disk.filter((p) => p.manifest.id !== (args as { id: string }).id);
       return;
@@ -107,7 +111,7 @@ describe("plugins draw where they asked to", () => {
     expect(header.getByText("12 °C")).toBeInTheDocument();
     expect(header.getByRole("img", { name: "Couvert" })).toBeInTheDocument(); // the labelled icon
     expect(within(screen.getByRole("main")).getByText("Données Open-Meteo")).toBeInTheDocument();
-    expect(vi.mocked(tauriFetch).mock.calls.map(([u]) => new URL(String(u)).hostname)).toEqual([
+    expect(net.mock.calls.map(([u]) => new URL(String(u)).hostname)).toEqual([
       "geocoding-api.open-meteo.com",
       "api.open-meteo.com",
     ]);
@@ -120,7 +124,7 @@ describe("plugins draw where they asked to", () => {
     render(<App />);
     await screen.findByText("Paris : 12 °C");
 
-    vi.mocked(tauriFetch).mockImplementation(weather(20));
+    net.mockImplementation(weather(20));
     await user.click(screen.getByRole("button", { name: "Actualiser" }));
 
     expect(await screen.findByText("Paris : 20 °C")).toBeInTheDocument();
@@ -140,7 +144,7 @@ describe("plugins draw where they asked to", () => {
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
 
     await vi.waitFor(() => {
-      const urls = vi.mocked(tauriFetch).mock.calls.map(([u]) => String(u));
+      const urls = net.mock.calls.map(([u]) => String(u));
       expect(urls.some((u) => u.includes("name=Lyon"))).toBe(true);
     });
     expect(FakeWorker.alive).toHaveLength(1);
@@ -150,7 +154,7 @@ describe("plugins draw where they asked to", () => {
     disk = [meteo];
     accept(meteo.manifest);
     localStorage.setItem("plugin:fr.monequipe.meteo:data:last", JSON.stringify({ place: "Paris", temp: 9, code: 61 }));
-    vi.mocked(tauriFetch).mockRejectedValue(new Error("offline"));
+    net.mockRejectedValue(new Error("offline"));
     render(<App />);
 
     expect(await screen.findByText("Paris : 9 °C")).toBeInTheDocument();
@@ -161,10 +165,10 @@ describe("plugins draw where they asked to", () => {
   it("the weather plugin shows nothing, and no error, when offline for the first time", async () => {
     disk = [meteo];
     accept(meteo.manifest);
-    vi.mocked(tauriFetch).mockRejectedValue(new Error("offline"));
+    net.mockRejectedValue(new Error("offline"));
     render(<App />);
     await screen.findByText("Active");
-    await vi.waitFor(() => expect(tauriFetch).toHaveBeenCalled());
+    await vi.waitFor(() => expect(net).toHaveBeenCalled());
     expect(screen.queryByText(/°C/)).not.toBeInTheDocument();
     expect(screen.queryByText(/a été arrêtée/)).not.toBeInTheDocument();
   });
@@ -172,7 +176,7 @@ describe("plugins draw where they asked to", () => {
   it("the weather plugin says when the city is unknown", async () => {
     disk = [meteo];
     accept(meteo.manifest);
-    vi.mocked(tauriFetch).mockResolvedValue(json({}));
+    net.mockResolvedValue(json({}));
     render(<App />);
     expect(await screen.findByText("Ville introuvable : Paris")).toBeInTheDocument();
   });
@@ -278,7 +282,7 @@ describe("hostile plugins", () => {
     render(<App />);
 
     expect(await screen.findByText("Refused as expected: hôte non autorisé : evil.example.com")).toBeInTheDocument();
-    expect(tauriFetch).not.toHaveBeenCalled();
+    expect(net).not.toHaveBeenCalled();
   });
 
   it("is reported, and its UI removed, when it crashes; the others keep running", async () => {
@@ -336,7 +340,7 @@ describe("installing", () => {
     expect(within(dialog).getByText("Enregistrer ses propres données")).toBeInTheDocument();
     expect(within(dialog).getByText("Lire ses réglages")).toBeInTheDocument();
     expect(within(dialog).getByText("Tout le reste lui sera refusé.")).toBeInTheDocument();
-    expect(tauriFetch).not.toHaveBeenCalled(); // nothing runs before the user accepts
+    expect(net).not.toHaveBeenCalled(); // nothing runs before the user accepts
     expect(FakeWorker.alive).toHaveLength(0);
 
     await user.click(within(dialog).getByRole("button", { name: "Accepter et activer" }));
@@ -509,6 +513,59 @@ describe("managing", () => {
     });
     await user.click(screen.getByRole("button", { name: "Désinstaller" }));
     expect(await screen.findByText("Désinstallation impossible : permission denied")).toBeInTheDocument();
+  });
+});
+
+describe("changing one plugin does not reload the others", () => {
+  const a = () => simple({ id: "a.a", name: "Alpha" }, `"Texte A"`);
+  const b = () => simple({ id: "b.b", name: "Beta" }, `"Texte B"`);
+
+  it("disabling a plugin leaves the other one running, and its UI untouched", async () => {
+    disk = [a(), b()];
+    accept(a().manifest);
+    accept(b().manifest);
+    const user = userEvent.setup();
+    render(<App />);
+    const beta = await screen.findByText("Texte B");
+    await screen.findByText("Texte A");
+    expect(FakeWorker.instances).toHaveLength(2);
+
+    await user.click(within(screen.getByText("Alpha").closest("li")!).getByRole("button", { name: "Désactiver" }));
+
+    expect(screen.queryByText("Texte A")).not.toBeInTheDocument();
+    expect(screen.getByText("Texte B")).toBe(beta); // the very same DOM node: never removed
+    expect(FakeWorker.instances).toHaveLength(2); // no worker was created
+    expect(FakeWorker.instances[1].terminated).toBe(false);
+  });
+
+  it("installing a plugin does not restart the one that is already there", async () => {
+    disk = [a()];
+    accept(a().manifest);
+    nextInstall = b();
+    const user = userEvent.setup();
+    render(<App />);
+    const alpha = await screen.findByText("Texte A");
+
+    await user.click(screen.getByRole("button", { name: "Installer une extension…" }));
+    await user.click(await screen.findByRole("button", { name: "Accepter et activer" }));
+
+    expect(await screen.findByText("Texte B")).toBeInTheDocument();
+    expect(screen.getByText("Texte A")).toBe(alpha);
+    expect(FakeWorker.instances).toHaveLength(2); // only B's worker was added
+    expect(FakeWorker.instances[0].terminated).toBe(false);
+  });
+
+  it("re-enabling a plugin starts only that one", async () => {
+    disk = [a(), b()];
+    accept(b().manifest);
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText("Texte B");
+    await user.click(within(screen.getByText("Alpha").closest("li")!).getByRole("button", { name: "Activer" }));
+    await user.click(await screen.findByRole("button", { name: "Accepter et activer" }));
+    expect(await screen.findByText("Texte A")).toBeInTheDocument();
+    expect(FakeWorker.instances).toHaveLength(2);
+    expect(FakeWorker.instances.every((w) => !w.terminated)).toBe(true);
   });
 });
 
@@ -805,17 +862,11 @@ describe("the three plugin types working together", () => {
   const wiki = fromRepo("metadata-wikipedia");
   const veille = fromRepo("veille");
 
-  const reply = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-    ({
-      ok: status >= 200 && status < 300,
-      status,
-      headers: new Headers(headers),
-      text: async () => JSON.stringify(body),
-      arrayBuffer: async () => new TextEncoder().encode("PNG").buffer,
-    }) as unknown as Response;
+  // what Rust's plugin_fetch gives back: the body, or an "HTTP 404" style error
+  const reply = (body: unknown, status = 200) => (status >= 400 ? Promise.reject(new Error(`HTTP ${status}`)) : Promise.resolve(JSON.stringify(body)));
 
-  function web(over: { search?: () => Response } = {}) {
-    vi.mocked(tauriFetch).mockImplementation(async (input) => {
+  function web(over: { search?: () => Promise<string> } = {}) {
+    net.mockImplementation(async (input) => {
       const url = decodeURIComponent(String(input));
       if (url.includes("advancedsearch")) {
         return (
@@ -835,7 +886,7 @@ describe("the three plugin types working together", () => {
       if (url.includes("summary/Sintel_(film)")) {
         return reply({ type: "standard", title: "Sintel", extract: "Sintel est un court-métrage d'animation.", thumbnail: { source: "https://upload.wikimedia.org/s.png" } });
       }
-      if (url.includes("upload.wikimedia.org")) return reply({}, 200, { "content-type": "image/png" });
+      if (url.includes("upload.wikimedia.org")) return "data:image/png;base64,UE5H";
       return reply({}, 404);
     });
   }

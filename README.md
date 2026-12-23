@@ -235,7 +235,7 @@ cache de GitHub Actions (aucun compte nécessaire).
 ```
 desktop/                               application Tauri : src/ (React), src-tauri/ (Rust)
 mobile/                                application Expo : App.tsx, src/ (React Native + NativeWind)
-plugins/                               sources des plugins (manifest.json + main.js) ; `just plugins-pack` construit plugins/dist/*.epkg
+plugins/                               sources des plugins (manifest.json + main.js) et epikodi.d.ts (types) ; `just plugin-new`, `just plugins-check`, `just plugins-pack`
 flake.nix, flake.lock, nix/            shell de dev ; un fichier par outil épinglé
 justfile                               commandes du projet
 .env.example                           modèle pour .env
@@ -245,9 +245,11 @@ justfile                               commandes du projet
 .github/ISSUE_TEMPLATE/, PULL_REQUEST_TEMPLATE.md
 .sast/                                 configuration SAST et scripts de rapport
 scripts/apply-governance.sh            applique les réglages du dépôt
-scripts/pack_plugins.py                compresse chaque plugins/<nom>/ en .epkg
+scripts/new_plugin.py                  crée un plugin à partir d'un modèle
+scripts/pack_plugins.py                compresse chaque plugins/<nom>/ en .epkg (+ SHA256SUMS)
 release-please-config.json, .release-please-manifest.json
 docs/plugins/                          guide du développeur de plugins et modèle de sécurité
+docs/adr/                              décisions d'architecture
 docs/troubleshooting/                  journal des incidents, un sous-dossier par domaine
 CONTRIBUTING.md, AGENTS.md
 ```

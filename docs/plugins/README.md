@@ -156,15 +156,15 @@ epikodi.register({
 
 | API (called by the plugin) | Needs | Notes |
 | -------------------------- | ----- | ----- |
-| `epikodi.fetchJson(url)` | `network` | https, allowed host, **no redirects**, 2 MB max (refused before download when the server announces more), HTTP errors throw |
-| `epikodi.fetchImage(url)` | `network` | same rules, image/png, jpeg, webp or gif, 300 KB max; returns a `data:` URI to use in `ui` or in a result |
-| `epikodi.storage.get(key)` / `set(key, value)` | `storage` | text values, 100 000 chars max |
+| `epikodi.fetchJson(url)` | `network` | https, allowed host, public addresses only, **no redirects**, 2 MB max (cut while downloading), HTTP errors throw |
+| `epikodi.fetchImage(url)` | `network` | same rules, image/png, jpeg, webp or gif (no SVG), 300 KB max; returns a `data:` URI to use in `ui` or in a result |
+| `epikodi.storage.get(key)` / `set(key, value)` / `remove(key)` | `storage` | text values, see *Resource limits* |
 | `epikodi.library.query({ kind?, text?, limit? })` | `library.read` | max 50 items `{ id, title, kind, year }` |
 | `epikodi.player.pause()` / `resume()` / `stop()` / `seek(seconds)` | `playback.control` | |
 | `epikodi.player.state()` | `playback.events` | `{ status, title, position }`, never the stream address |
 | `epikodi.settings.get()` | `settings` | manifest defaults overridden by the user's values |
 
-`setTimeout` and `setInterval` work (that is how a plugin refreshes itself).
+`setTimeout` and `setInterval` work (that is how a plugin refreshes itself), with the limits above.
 `fetch`, `XMLHttpRequest`, `WebSocket`, `importScripts`, `indexedDB` and the
 other direct I/O APIs do not exist inside the worker. Your code runs in its own
 scope: you can name your variables as you like.
@@ -211,52 +211,79 @@ call `setServices({ library, player })`: no plugin changes. Contract to respect:
 `plugins/dist/`). The app lists them (name, version, type, description; invalid packages are
 not offered) and installs the chosen one, with the same permission step as a file install.
 
-## Tutorial: your first plugin
+## Editor help: types
 
-1. Create `plugins/hello/manifest.json`:
+`plugins/epikodi.d.ts` describes everything a plugin can call (`epikodi.ui.set`, the components, the hooks,
+the permissions each call needs). Start `main.js` with `// @ts-check` and your editor (VS Code, WebStorm...)
+checks your calls and autocompletes; `plugins/jsconfig.json` already enables it for every plugin folder.
 
-   ```json
-   {
-     "id": "fr.myteam.hello", "name": "Hello", "version": "1.0.0", "author": "Me",
-     "description": "Says hello on the home screen.", "type": "widget",
-     "main": "main.js", "permissions": ["settings", "ui"], "slots": ["home.main"],
-     "settings": [{ "key": "name", "label": "Name", "type": "text", "default": "world" }]
-   }
+```js
+// @ts-check
+/// <reference path="../epikodi.d.ts" />
+epikodi.ui.set("lockscreen", { type: "text", text: "x" });   // error: not a slot
+epikodi.ui.set("home.main", { type: "icon", name: "skull" }); // error: unknown icon
+```
+
+One thing to know: a component built **apart** loses its literal types (`type: "button"` becomes `string`).
+Annotate it:
+
+```js
+/** @type {UINode[]} */
+const controls = [{ type: "button", label: "Go", action: "go" }];
+```
+
+A test compiles every plugin of this repository against the file, and checks that its lists (slots,
+icons, tones) match the app, so the types cannot silently go out of date.
+
+## Tutorial: from zero to a working plugin
+
+You need the repository cloned and `just install` done (see the main README). No other tool.
+
+1. **Create it** from a template (`widget`, `source`, `metadata` or `theme`):
+
+   ```bash
+   just plugin-new hello widget
    ```
 
-2. Create `plugins/hello/main.js`:
+   This creates `plugins/hello/manifest.json` and `main.js`. The widget template draws a card with a
+   button, reads a setting, and updates one component when the button is pressed:
 
    ```js
-   let clicks = 0;
-
+   // plugins/hello/main.js (generated, abridged)
    async function draw() {
      const { name } = await epikodi.settings.get();
-     epikodi.ui.set("home.main", {
+     await epikodi.ui.set("home.main", {
        type: "stack", card: true, direction: "column", gap: 2,
        children: [
-         { type: "text", id: "msg", text: `Hello, ${name}!`, size: "lg", bold: true },
+         { type: "text", id: "message", text: `Hello, ${name}!`, size: "lg", bold: true },
          { type: "button", label: "Click me", action: "click", icon: "star" },
        ],
      });
    }
-
    epikodi.register({
      onAction(action) {
-       if (action === "click") epikodi.ui.update("home.main", "msg", { text: `Clicked ${++clicks} times` });
+       if (action === "click") return epikodi.ui.update("home.main", "message", { text: "Clicked!" });
      },
      onSettingsChanged: draw,
    });
-
    draw();
    ```
 
-3. `just plugins-pack` builds `plugins/dist/hello.epkg`.
-4. In the app: **Installer une extension…**, pick the file, accept the permissions.
-   The card appears. Click the button: only the text changes. Use **Réglages** to change
-   `name`: no restart needed.
+2. **Edit** `manifest.json`: your `id` (for example `fr.myteam.hello`), the `description`, and the
+   permissions your code really uses (the user sees them, and everything else is refused).
+3. **Check it**: `just plugins-check` validates the manifest, the code and the types, with the same
+   rules the app applies when it starts the plugin.
+4. **Pack it**: `just plugins-pack` writes `plugins/dist/hello.epkg` (and `SHA256SUMS`).
+5. **Install it** in the app: *Installer une extension…* (or *Parcourir un catalogue…* and pick
+   `plugins/dist`), accept the permissions. The card appears. Click the button: only the text changes.
+   *Réglages* changes `name` without a restart.
+6. **Change it and try again**: edit, `just plugins-pack`, install the new file. Only your plugin
+   restarts (raise the `version` to see the update flow).
 
-See `plugins/meteo` (icon top-left + card + offline cache) and `plugins/horloge`
-(a clock that updates one node) for complete examples.
+The other templates: a `source` plugin answers `search(query)` with playable, **licensed** contents, a
+`metadata` plugin answers `getMetadata(...)` or `null`, a `theme` is a manifest with colors (no code).
+`plugins/meteo` (icon top-left + card + offline cache), `plugins/horloge` (updates one node) and
+`plugins/source-archive` are complete examples.
 
 ## Lifecycle
 
@@ -266,14 +293,54 @@ See `plugins/meteo` (icon top-left + card + offline cache) and `plugins/horloge`
 | Accept | the accepted permissions and hosts are saved; the plugin starts |
 | Disable | the consent is withdrawn and the worker is terminated |
 | Theme | no consent, nothing runs: *Utiliser* applies it, uninstalling the active one restores the default |
-| Update | install the new `.epkg`; see the rule above |
+| Update | install the new `.epkg`; see the rule above. Only this plugin restarts |
 | Uninstall | worker stopped, folder, consent, settings and stored data deleted |
 
 The app pings every plugin every 2 s. A plugin that misses 3 pings in a row (a
 `while (true) {}` anywhere in its code, even when nobody called it) gets its worker
 terminated and its UI erased; the app keeps running and shows a message. The ping count
-does not depend on the clock, so a sleeping laptop kills nothing. A hook that takes more
+does not depend on the clock, so a sleeping laptop kills nothing. Enabling, disabling, updating or removing a plugin touches **only that plugin**: the others keep
+running, with their UI and their state, and are never reloaded. A plugin that crashed is not
+restarted by an unrelated change; activating it again, or installing a new version, retries it.
+A hook that takes more
 than **10 s** (a slow network, say) only fails that call: the plugin keeps running.
+
+## Publishing a plugin
+
+A plugin is distributed as its `.epkg` file (a zip). Publishing means: make sure it is correct, give it a
+version, and put the file where users can find it.
+
+**Before you publish**
+
+1. `just plugins-check` passes (manifest, code, types).
+2. The manifest asks for **only** the permissions, hosts and slots the code uses. Fewer permissions
+   means a shorter consent screen and fewer reasons to be refused.
+3. Contents are **legal**: a `source` plugin gives a `license` for every result, and never links to
+   pirated contents. Respect the terms of the APIs you call and give the attribution they ask for
+   (`credit` in a result). Do not copy the name, logo or interface of another product.
+4. `description`, `author` and a real `version` are filled in. Versions follow
+   [semantic versioning](https://semver.org): `MAJOR.MINOR.PATCH`. `just plugins-pack` refuses anything else.
+5. No secret in the code (an API key in `main.js` is readable by anyone who installs the plugin).
+
+**Versions and updates**
+
+- The `id` never changes; the `version` goes up at each release. Installing a `.epkg` with the same
+  `id` is an update, and only that plugin restarts.
+- Same permissions, hosts and slots: the update starts at once. A **new** permission, host or slot: the
+  plugin stays stopped until the user accepts again. Avoid adding permissions in a patch release.
+- A change in a plugin that was stopped because it crashed gives it another chance.
+
+**Where to put the file**
+
+- Attach `hello.epkg` to a GitHub Release (or any download page) with the `SHA256SUMS` line of the
+  package, so users can check it: `sha256sum hello.epkg`.
+- For a group of users (a school, a family), put the `.epkg` files in a shared folder: they choose it in
+  *Parcourir un catalogue…* and install from the list (version and description are shown, an invalid
+  package is not offered).
+- To ship a plugin **with the project**, put its folder in `plugins/`: it is checked and packed with the
+  others, and its tests run in the CI.
+
+**Uninstalling** removes the plugin, its consent, its settings and its stored data.
 
 ## Plugins shipped in `plugins/`
 
@@ -299,30 +366,77 @@ were **not run against the live services** from the development environment, so 
 
 ## Security model
 
-Defence in depth, from the strongest:
+What a plugin is: untrusted code written by anyone. It runs in a Web Worker (no DOM, no Tauri
+IPC) and can only talk to the app through `epikodi`. The layers, from the strongest:
 
-1. **Rust**: the package is validated before anything is written (manifest first,
-   only `manifest.json`/`main.js`/`icon.png`, size caps, no `../` paths); the old
-   version is replaced only after the new one is fully written.
-2. **Broker** (`Plugin.ts`): every request is checked against the accepted
-   permissions and the manifest hosts. Unknown methods are refused, even if a
-   plugin forges the message.
-3. **CSP** (`tauri.conf.json`): `connect-src` has no external host, and a blob
-   worker inherits it, so a plugin that found a `fetch` would still be blocked.
-4. **Sandbox** (`sandbox.ts`): the direct I/O APIs are removed from the worker.
-5. **Answers are validated** (`hooks.ts`, `theme.ts`, `ui/nodes.ts`): a source result needs a license and a stream on a
-   declared host, a theme must be readable, images must be embedded (no remote URL).
-6. **UI validation** (`ui/nodes.ts`): a plugin's components are checked against a
-   fixed vocabulary (no HTML, no CSS, no remote images, size and depth limits) before
-   React draws them. A plugin can only draw in the slots it declared and the user accepted.
+1. **CSP** (`tauri.conf.json`): `connect-src` has no external host, `script-src 'self'` forbids
+   `eval`, `new Function` and remote scripts, `img-src` has no remote host. A blob Worker inherits it,
+   so even a plugin that found `fetch` cannot send data out. *This is configuration, so
+   `security-config.test.ts` fails if someone loosens it.*
+2. **One network door, in Rust** (`plugin_fetch`): the webview has **no HTTP permission at all**.
+   A plugin request is checked in Rust with its own copy of the consent: the user granted
+   `network`; https only; the host is in the installed manifest **and** was accepted; it is a DNS
+   name (no IP address, no `localhost`, `.local`, `.internal`); **every address it resolves to is
+   public** (your NAS, router, `localhost` are refused: SSRF) and Rust connects to the address it
+   checked (no second lookup: DNS rebinding); no redirect; 10 s; the body is cut at the size
+   limit **while downloading** (2 MB text, 300 KB image).
+3. **Consent kept by Rust** (`sync_grants`): at every reload the app tells Rust exactly what is
+   accepted now, and Rust forgets everything else. If Rust cannot record it, nothing starts.
+4. **Broker** (`Plugin.ts`): every request is checked against the accepted permissions, hosts and
+   slots, and against the resource limits below. Unknown methods are refused, even if a plugin
+   forges the message by hand.
+5. **Sandbox** (`sandbox.ts`): the I/O APIs are removed from the worker **and from every prototype
+   above it**, timers are bounded, and code containing `import()` or `import.meta` is refused when
+   the plugin starts (it is syntax, it cannot be removed, and it loads remote code).
+6. **Answers are validated** (`hooks.ts`, `theme.ts`, `ui/nodes.ts`): a source result needs a license
+   and a stream on a declared host, a theme must be readable, images must be embedded (no remote
+   URL), components come from a fixed vocabulary (no HTML, no CSS).
+7. **Install** (`store.rs`): the manifest is validated before anything is written; only
+   `manifest.json`, `main.js` and `icon.png` are extracted, each capped at 5 MB; no `../` paths; the
+   old version is replaced only once the new one is fully written.
 
-Known limits, to keep in mind:
+### Resource limits
 
-- A Worker can be stopped on a timeout but its **memory** is not capped. A hard
-  limit would need an embedded JS engine on the Rust side (for example QuickJS).
-- The broker and the consent (`localStorage`) live in the webview, next to the UI.
-  The network call itself goes through Rust, but the host check is done in JS.
-- `capabilities/default.json` lets the webview call any `https://*` through
-  `plugin-http`; only the broker narrows it down per plugin.
+| Resource | Limit | When exceeded |
+| -------- | ----- | ------------- |
+| Frozen plugin (infinite loop) | 3 missed pings of 2 s | worker terminated, user told |
+| Requests to the broker | 100 per second | worker terminated, user told |
+| UI updates | 30 per second | the call fails |
+| Requests in flight on the network | 6 | the call fails |
+| Network answer | 2 MB text, 300 KB image, 10 s | the call fails (cut while downloading) |
+| Stored data | 100 keys, 1 000 000 characters in total, 100 000 per value, 64 per key name | the write fails |
+| Timers | 20 intervals (min 250 ms), 200 pending timeouts, no string timers | the call fails |
+| UI tree | 80 components, depth 6, 20 list items | the extra is dropped |
+| Package | 5 MB per file | install refused |
+
+### Measured, not assumed
+
+`docs/plugins/sandbox-probe/` runs about twenty-five attacks from a hostile plugin inside a real Worker,
+with a spy server that records every request that gets out. It is a manual tool (see its README), run in
+**Chromium** (the engine of WebView2 on Windows) and in **WebKitGTK 2.52.6** (the engine of Tauri on Linux):
+
+| Configuration | What reached the spy server (Chromium and WebKitGTK alike) |
+| ------------- | ---------------------------------------------------------- |
+| sandbox + Tauri CSP | nothing; `eval`, `new Function` and `import()` are blocked inside the Worker, so the CSP **does** apply to blob Workers in both engines |
+| sandbox only, no CSP | `import()` (hence the syntax check at start-up) |
+| first version of the sandbox, no CSP | `fetch` through `Object.getPrototypeOf(self)`, and `import()` |
+
+The first line is what matters: the CSP is the barrier, the sandbox and the broker are defence in depth.
+The whole app was also loaded in WebKitGTK with the real CSP: Workers start, plugins draw in their slots,
+the only network access is `plugin_fetch`, themes switch at runtime and the choice survives a restart.
+The network door itself (`fetch.rs`) was run against real HTTPS servers.
+
+### Known limits
+
+- **Memory is not capped.** A Worker can be stopped when it freezes or floods, but a plugin that
+  allocates memory slowly (yielding between allocations) is not detected. A hard limit needs an
+  embedded JS engine on the Rust side (for example QuickJS): see `docs/adr/0001-plugin-isolation.md`.
+- A plugin that keeps the CPU busy while yielding often (not blocking) is not detected either.
+- **Not tested on macOS** (WKWebView, close to WebKitGTK but not identical): if the sujet's second
+  system is macOS, run `run.py`-style attacks there once. Windows (WebView2) is covered by the Chromium run.
+- What was measured used a **fake Tauri backend** (the real Rust commands were tested separately);
+  the full app in the real Tauri shell has not been run by the author of this document.
+- The consent lives in `localStorage` (the UI) and is mirrored to Rust. A compromise of the webview
+  itself (not of a plugin) could change it.
 - The library and the player are in-memory placeholders (see *Library and player services*).
 - A plugin cannot add whole screens or menu entries yet, only fill the slots.

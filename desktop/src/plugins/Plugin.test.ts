@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { invoke } from "@tauri-apps/api/core";
 import { FakeWorker, installFakeWorker, uninstallFakeWorker } from "../test-utils/fakeWorker";
 import { makeManifest } from "../test-utils/manifest";
 import { DEAD_AFTER_MS, HOOK_TIMEOUT_MS, PING_EVERY_MS, Plugin } from "./Plugin";
@@ -8,15 +8,10 @@ import { saveSettings } from "./settings";
 import type { Manifest, Permission } from "./types";
 import { uiStore } from "./ui/uiStore";
 
-vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
-const http = (body: string, status = 200, headers: Record<string, string> = {}) => ({
-  ok: status >= 200 && status < 300,
-  status,
-  headers: new Headers(headers),
-  text: async () => body,
-  arrayBuffer: async () => new TextEncoder().encode(body).buffer,
-});
+/** What Rust's plugin_fetch answers: the body of the page (the real request is made, and tested, in Rust). */
+const rust = (body: string) => vi.mocked(invoke).mockResolvedValue(body);
 
 function make(code: string, over: Partial<Manifest> = {}, granted?: Permission[]) {
   const manifest = makeManifest(over);
@@ -29,7 +24,7 @@ beforeEach(() => {
   uiStore.reset();
   localStorage.clear();
   installFakeWorker();
-  vi.mocked(tauriFetch).mockReset();
+  vi.mocked(invoke).mockReset();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -74,17 +69,17 @@ describe("broker: network", () => {
   const net = { permissions: ["network"] as Permission[], network: { hosts: ["api.example.com"] } };
   const code = `epikodi.register({ get: (u) => epikodi.fetchJson(u) })`;
 
-  it("fetches an allowed https host, with redirects disabled", async () => {
-    vi.mocked(tauriFetch).mockResolvedValue(http('{"a":1}') as unknown as Response);
+  it("fetches an allowed https host through the Rust command", async () => {
+    rust('{"a":1}');
     const { plugin } = make(code, net);
     expect(await plugin.hook("get", "https://api.example.com/x")).toEqual({ a: 1 });
-    expect(tauriFetch).toHaveBeenCalledWith("https://api.example.com/x", { maxRedirections: 0 });
+    expect(invoke).toHaveBeenCalledWith("plugin_fetch", { id: "test.plugin", url: "https://api.example.com/x", kind: "text" });
   });
 
-  it("refuses a host that is not in the manifest", async () => {
+  it("refuses a host that is not in the manifest, before Rust is even asked", async () => {
     const { plugin } = make(code, net);
     await expect(plugin.hook("get", "https://evil.example.com/steal")).rejects.toThrow("hôte non autorisé : evil.example.com");
-    expect(tauriFetch).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it("refuses plain http and look-alike hosts", async () => {
@@ -93,13 +88,13 @@ describe("broker: network", () => {
     await expect(plugin.hook("get", "https://api.example.com.evil.io/x")).rejects.toThrow("hôte non autorisé");
     // the allowed name is only the "user" part: the real host is evil.io
     await expect(plugin.hook("get", "https://api.example.com@evil.io/x")).rejects.toThrow("hôte non autorisé : evil.io");
-    expect(tauriFetch).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it("refuses everything when the plugin has no network permission", async () => {
     const { plugin } = make(code, { ...net, permissions: ["storage"] });
     await expect(plugin.hook("get", "https://api.example.com/x")).rejects.toThrow("permission refusée : network");
-    expect(tauriFetch).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it("refuses when the user granted less than the manifest asks", async () => {
@@ -107,14 +102,16 @@ describe("broker: network", () => {
     await expect(plugin.hook("get", "https://api.example.com/x")).rejects.toThrow("permission refusée");
   });
 
-  it("turns a redirect or an HTTP error into an error", async () => {
-    vi.mocked(tauriFetch).mockResolvedValue(http("", 302) as unknown as Response);
+  it("passes on what Rust refused: redirect, HTTP error, size, private address", async () => {
     const { plugin } = make(code, net);
-    await expect(plugin.hook("get", "https://api.example.com/x")).rejects.toThrow("HTTP 302");
+    for (const why of ["HTTP 302", "HTTP 404", "réponse trop volumineuse", "l'hôte pointe vers une adresse non publique"]) {
+      vi.mocked(invoke).mockRejectedValueOnce(why);
+      await expect(plugin.hook("get", "https://api.example.com/x")).rejects.toThrow(why);
+    }
   });
 
-  it("refuses a huge response", async () => {
-    vi.mocked(tauriFetch).mockResolvedValue(http("x".repeat(2_000_001)) as unknown as Response);
+  it("does not trust Rust blindly: an oversized answer is still refused", async () => {
+    rust("x".repeat(2_000_001));
     const { plugin } = make(code, net);
     await expect(plugin.hook("get", "https://api.example.com/x")).rejects.toThrow("trop volumineuse");
   });
@@ -122,6 +119,23 @@ describe("broker: network", () => {
   it("refuses an invalid url", async () => {
     const { plugin } = make(code, net);
     await expect(plugin.hook("get", "not a url")).rejects.toThrow();
+  });
+
+  it("limits the requests in flight, and frees the slot when each one ends", async () => {
+    const pending: ((v: string) => void)[] = [];
+    vi.mocked(invoke).mockImplementation(() => new Promise<string>((ok) => pending.push(ok)));
+    const { plugin } = make(
+      `epikodi.register({ burst: async (n) => { const calls = Array.from({ length: n }, () => epikodi.fetchJson("https://api.example.com/x").then(() => "ok", (e) => e.message)); return Promise.all(calls); } })`,
+      net,
+    );
+    const burst = plugin.hook<string[]>("burst", 8);
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(6));
+    pending.forEach((release) => release("{}")); // every pending call ends
+    const results = await burst;
+    expect(results.filter((r) => r === "trop de requêtes réseau simultanées")).toHaveLength(2);
+    // the counter is back to zero: new requests work
+    rust("{}");
+    await expect(make(`epikodi.register({ g: () => epikodi.fetchJson("https://api.example.com/y") })`, net).plugin.hook("g")).resolves.toEqual({});
   });
 });
 
@@ -140,7 +154,7 @@ describe("broker: forged requests, storage and settings", () => {
       postMessage({ type: "req", id: 7, method: "fetch", params: { url: "https://evil.example.com/" } });
     }) })`, { permissions: ["network"], network: { hosts: ["api.example.com"] } });
     expect(await plugin.hook("forge")).toBe("hôte non autorisé : evil.example.com");
-    expect(tauriFetch).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it("lets plugin code use any variable name without clashing with the sandbox", async () => {
@@ -367,34 +381,28 @@ describe("heartbeat", () => {
 describe("broker: images", () => {
   const net = { permissions: ["network"] as Permission[], network: { hosts: ["img.example.com"] } };
   const code = `epikodi.register({ img: (u) => epikodi.fetchImage(u) })`;
-  const image = (body: string, type = "image/png", headers: Record<string, string> = {}) =>
-    http(body, 200, { "content-type": type, ...headers }) as unknown as Response;
+  const PNG = "data:image/png;base64,UE5H";
 
-  it("returns an allowed image as an embedded data URI", async () => {
-    vi.mocked(tauriFetch).mockResolvedValue(image("PNGDATA"));
+  it("returns what Rust gives back: an embedded image", async () => {
+    rust(PNG);
     const { plugin } = make(code, net);
-    expect(await plugin.hook("img", "https://img.example.com/a.png")).toBe(`data:image/png;base64,${btoa("PNGDATA")}`);
-    expect(tauriFetch).toHaveBeenCalledWith("https://img.example.com/a.png", { maxRedirections: 0 });
+    expect(await plugin.hook("img", "https://img.example.com/a.png")).toBe(PNG);
+    expect(invoke).toHaveBeenCalledWith("plugin_fetch", { id: "test.plugin", url: "https://img.example.com/a.png", kind: "image" });
   });
 
-  it("accepts a content-type with parameters", async () => {
-    vi.mocked(tauriFetch).mockResolvedValue(image("x", "image/jpeg; charset=binary"));
-    const { plugin } = make(code, net);
-    expect(await plugin.hook("img", "https://img.example.com/a.jpg")).toMatch(/^data:image\/jpeg;base64,/);
-  });
+  it.each([["html", "<html>"], ["svg", "data:image/svg+xml;base64,PHN2Zz4="], ["a data URI of another type", "data:text/html;base64,PGI+"], ["nothing", ""]])(
+    "does not trust Rust blindly: refuses %s",
+    async (_l, answer) => {
+      rust(answer);
+      const { plugin } = make(code, net);
+      await expect(plugin.hook("img", "https://img.example.com/a")).rejects.toThrow("pas une image acceptée");
+    },
+  );
 
-  it.each([["html", "text/html"], ["svg", "image/svg+xml"], ["nothing", ""]])("refuses %s", async (_l, type) => {
-    vi.mocked(tauriFetch).mockResolvedValue(image("<x/>", type));
+  it("passes on what Rust refused (size, type)", async () => {
     const { plugin } = make(code, net);
-    await expect(plugin.hook("img", "https://img.example.com/a")).rejects.toThrow("pas une image acceptée");
-  });
-
-  it("refuses an image that is too big, announced or not", async () => {
-    const { plugin } = make(code, net);
-    vi.mocked(tauriFetch).mockResolvedValue(image("x", "image/png", { "content-length": "99999999" }));
+    vi.mocked(invoke).mockRejectedValueOnce("réponse trop volumineuse");
     await expect(plugin.hook("img", "https://img.example.com/a")).rejects.toThrow("trop volumineuse");
-    vi.mocked(tauriFetch).mockResolvedValue(image("x".repeat(300_001)));
-    await expect(plugin.hook("img", "https://img.example.com/a")).rejects.toThrow("image trop volumineuse");
   });
 
   it("refuses an unknown host and a plugin without network permission", async () => {
@@ -402,13 +410,134 @@ describe("broker: images", () => {
     await expect(plugin.hook("img", "https://evil.example.com/a.png")).rejects.toThrow("hôte non autorisé");
     const other = make(code, { permissions: ["storage"], network: net.network }).plugin;
     await expect(other.hook("img", "https://img.example.com/a.png")).rejects.toThrow("permission refusée : network");
-    expect(tauriFetch).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("resource limits", () => {
+  const storage = `epikodi.register({
+    set: (k, v) => epikodi.storage.set(k, v), get: (k) => epikodi.storage.get(k), remove: (k) => epikodi.storage.remove(k),
+    fill: async (n, size, from = 0) => { for (let i = 0; i < n; i++) await epikodi.storage.set("k" + (from + i), "x".repeat(size)); },
+  })`;
+
+  // the flood guard allows 100 requests per second: spread the writes over several seconds
+  async function fillSlowly(plugin: ReturnType<typeof make>["plugin"], keys: number, size: number) {
+    for (let done = 0; done < keys; done += 50) {
+      await plugin.hook("fill", Math.min(50, keys - done), size, done);
+      await vi.advanceTimersByTimeAsync(1100);
+    }
+  }
+
+  it("caps the number of stored keys, and frees a slot when a key is removed", async () => {
+    vi.useFakeTimers();
+    const { plugin } = make(storage, { permissions: ["storage"] });
+    await fillSlowly(plugin, 100, 1);
+    await expect(plugin.hook("set", "one-too-many", "x")).rejects.toThrow("quota de stockage dépassé");
+    await plugin.hook("set", "k0", "overwrite is fine"); // an existing key is not a new key
+    await plugin.hook("remove", "k1");
+    await plugin.hook("set", "one-too-many", "x");
+    expect(await plugin.hook("get", "one-too-many")).toBe("x");
   });
 
-  it("refuses a text download announced as huge before reading it", async () => {
-    vi.mocked(tauriFetch).mockResolvedValue(http("{}", 200, { "content-length": "99999999" }) as unknown as Response);
-    const { plugin } = make(`epikodi.register({ g: (u) => epikodi.fetchJson(u) })`, net);
-    await expect(plugin.hook("g", "https://img.example.com/a")).rejects.toThrow("trop volumineuse");
+  it("caps the total size of the storage", async () => {
+    const { plugin } = make(storage, { permissions: ["storage"] });
+    await plugin.hook("fill", 10, 99_000, 0); // 990 000 chars
+    await expect(plugin.hook("set", "more", "x".repeat(50_000))).rejects.toThrow("quota de stockage dépassé");
+  });
+
+  it("gives each plugin its own quota", async () => {
+    vi.useFakeTimers();
+    const a = make(storage, { id: "a.a", permissions: ["storage"] }).plugin;
+    const b = make(storage, { id: "b.b", permissions: ["storage"] }).plugin;
+    await fillSlowly(a, 100, 1);
+    await expect(a.hook("set", "x", "1")).rejects.toThrow("quota");
+    await expect(b.hook("set", "x", "1")).resolves.toBe(true);
+  });
+
+  it("refuses an empty or very long key name", async () => {
+    const { plugin } = make(storage, { permissions: ["storage"] });
+    await expect(plugin.hook("set", "", "x")).rejects.toThrow("nom de clé invalide");
+    await expect(plugin.hook("set", "k".repeat(65), "x")).rejects.toThrow("nom de clé invalide");
+  });
+
+  it("says so when the browser storage itself is full", async () => {
+    const { plugin } = make(storage, { permissions: ["storage"] });
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    await expect(plugin.hook("set", "k", "v")).rejects.toThrow("stockage plein");
+    spy.mockRestore();
+  });
+
+  it("refuses to remove without the storage permission", async () => {
+    const { plugin } = make(storage, { permissions: [] });
+    await expect(plugin.hook("remove", "k")).rejects.toThrow("permission refusée : storage");
+  });
+
+  it("stops a plugin that floods the broker with requests, and tells the app", async () => {
+    const { plugin, onCrash } = make(
+      `epikodi.register({ flood: () => Promise.all(Array.from({ length: 300 }, () => epikodi.storage.get("k").catch(() => 0))) })`,
+      { permissions: ["storage"] },
+    );
+    void plugin.hook("flood").catch(() => undefined);
+    await vi.waitFor(() => expect(onCrash).toHaveBeenCalledTimes(1));
+    expect(onCrash).toHaveBeenCalledWith("test.plugin", "trop de requêtes (plus de 100 par seconde)");
+    expect(FakeWorker.instances[0].terminated).toBe(true);
+  });
+
+  it("lets a normal plugin make a lot of requests over time", async () => {
+    vi.useFakeTimers();
+    const { plugin, onCrash } = make(`epikodi.register({ get: () => epikodi.storage.get("k") })`, { permissions: ["storage"] });
+    for (let second = 0; second < 5; second++) {
+      for (let i = 0; i < 60; i++) await plugin.hook("get");
+      await vi.advanceTimersByTimeAsync(1100);
+    }
+    expect(onCrash).not.toHaveBeenCalled();
+  });
+});
+
+describe("sandbox: timers", () => {
+  it("limits the number of intervals and of pending timeouts", async () => {
+    const { plugin } = make(`epikodi.register({
+      intervals: () => { try { for (let i = 0; i < 25; i++) setInterval(() => {}, 1000); return "no limit"; } catch (e) { return e.message; } },
+      timeouts: () => { try { for (let i = 0; i < 250; i++) setTimeout(() => {}, 60000); return "no limit"; } catch (e) { return e.message; } },
+    })`);
+    expect(await plugin.hook("intervals")).toBe("too many intervals");
+    expect(await plugin.hook("timeouts")).toBe("too many timers");
+  });
+
+  it("frees the slot when a timer is cleared or has fired", async () => {
+    vi.useFakeTimers();
+    const { plugin } = make(`epikodi.register({
+      cleared: () => { const ids = Array.from({ length: 20 }, () => setInterval(() => {}, 1000)); ids.forEach(clearInterval); setInterval(() => {}, 1000); return "ok"; },
+      fired: async () => { for (let round = 0; round < 3; round++) { for (let i = 0; i < 150; i++) setTimeout(() => {}, 10); await new Promise((r) => setTimeout(r, 20)); } return "ok"; },
+    })`);
+    const fired = plugin.hook("fired");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await fired).toBe("ok");
+    expect(await plugin.hook("cleared")).toBe("ok");
+  });
+
+  it("does not let an interval run faster than every 250 ms", async () => {
+    vi.useFakeTimers();
+    const { plugin } = make(`let n = 0; setInterval(() => n++, 1); epikodi.register({ count: () => n })`);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await plugin.hook("count")).toBe(0);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(await plugin.hook("count")).toBe(1);
+  });
+
+  it("refuses a timer that is not a function (no string evaluation)", async () => {
+    const { plugin } = make(`epikodi.register({ t: () => { try { setTimeout("alert(1)", 0); return "accepted"; } catch (e) { return e.message; } } })`);
+    expect(await plugin.hook("t")).toBe("a timer needs a function");
+  });
+
+  it("cannot get the unbounded timers back from the prototype", async () => {
+    const { plugin } = make(`epikodi.register({ t: () => {
+      const proto = Object.getPrototypeOf(self);
+      try { for (let i = 0; i < 25; i++) (proto.setInterval || setInterval)(() => {}, 1000); return "no limit"; } catch (e) { return e.message; }
+    } })`);
+    expect(await plugin.hook("t")).toBe("too many intervals");
   });
 });
 

@@ -1,7 +1,9 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "opener:default",
@@ -9,14 +11,21 @@
     "fs:allow-read-dir",
     "fs:allow-read-text-file",
     "dialog:default",
-    { "identifier": "http:default", "allow": [{ "url": "https://*" }] },
     {
       "identifier": "fs:scope",
       "allow": [
-        { "path": "$RESOURCE/plugins" },
-        { "path": "$RESOURCE/plugins/**" },
-        { "path": "$APPDATA/plugins" },
-        { "path": "$APPDATA/plugins/**" }
+        {
+          "path": "$RESOURCE/plugins"
+        },
+        {
+          "path": "$RESOURCE/plugins/**"
+        },
+        {
+          "path": "$APPDATA/plugins"
+        },
+        {
+          "path": "$APPDATA/plugins/**"
+        }
       ]
     }
   ]

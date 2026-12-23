@@ -2,10 +2,17 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { sanitizeMetadata, sanitizeMetadataQuery, sanitizeSourceResults, type Metadata, type MetadataQuery, type SourceResult } from "./hooks";
 import { Plugin } from "./Plugin";
+import { findForbiddenSyntax } from "./sandbox";
 import type { PlaybackEvent } from "./services";
 import { parseManifest, type Installed, type Manifest, type Permission, type Slot } from "./types";
 
 export const running = new Map<string, Plugin>();
+// What each running plugin was started from (manifest + code): a change means it must restart.
+const signatures = new Map<string, string>();
+// Plugins that crashed. An unrelated reload does not restart them (they would crash again and
+// repeat the message); acting on them (activate, update, uninstall) gives them another chance.
+const failed = new Set<string>();
+const signature = (m: Manifest, code: string) => `${JSON.stringify(m)}\u0000${code}`;
 
 // ───────── consent: what the user accepted for each plugin ─────────
 type Grant = { permissions: Permission[]; hosts: string[]; slots: Slot[] };
@@ -36,10 +43,14 @@ export function isApproved(m: Manifest): boolean {
 }
 
 export function accept(m: Manifest) {
+  failed.delete(m.id); // the user acts on it: give it another chance
   const grant: Grant = { permissions: m.permissions, hosts: m.network?.hosts ?? [], slots: m.slots ?? [] };
   localStorage.setItem(grantKey(m.id), JSON.stringify(grant));
 }
-export const deny = (id: string) => localStorage.removeItem(grantKey(id));
+export function deny(id: string) {
+  failed.delete(id);
+  localStorage.removeItem(grantKey(id));
+}
 
 export type Status = "running" | "needs-approval" | "stopped";
 export const statusOf = (m: Manifest): Status =>
@@ -60,7 +71,11 @@ export async function listInstalled(): Promise<Installed[]> {
 }
 
 /** Installs a .epkg file (without running it). Returns its manifest. */
-export const installFile = async (path: string): Promise<Manifest> => parseManifest(await invoke("install_plugin", { path }));
+export async function installFile(path: string): Promise<Manifest> {
+  const manifest = parseManifest(await invoke("install_plugin", { path }));
+  failed.delete(manifest.id); // a new version may fix what crashed
+  return manifest;
+}
 
 /** Picks a .epkg and installs it. Returns its manifest, or null if cancelled. */
 export async function pickAndInstall(): Promise<Manifest | null> {
@@ -89,6 +104,8 @@ export async function pickCatalog(): Promise<CatalogEntry[] | null> {
 export async function uninstall(id: string) {
   running.get(id)?.stop();
   running.delete(id);
+  signatures.delete(id);
+  failed.delete(id);
   await invoke("uninstall_plugin", { id });
   deny(id);
   const prefix = `plugin:${id}:`;
@@ -101,34 +118,70 @@ export async function uninstall(id: string) {
 export function stopAll(why = "arrêtée") {
   running.forEach((p) => p.stop(why));
   running.clear();
+  signatures.clear();
+  failed.clear();
 }
 
 type CrashHandler = (id: string, why: string) => void;
 
-async function doLoadAll(onCrash: CrashHandler): Promise<Installed[]> {
-  stopAll("rechargement");
+/** Brings the running plugins in line with the disk and the consent, touching only what changed. */
+async function reconcile(onCrash: CrashHandler): Promise<Installed[]> {
   const list = await listInstalled();
-  for (const { manifest, code } of list) {
-    if (manifest.type === "theme" || !isApproved(manifest)) continue; // a theme is data, nothing runs
+  // a theme is data: nothing runs
+  const wanted = new Map(list.filter((p) => p.manifest.type !== "theme" && isApproved(p.manifest)).map((p) => [p.manifest.id, p]));
+
+  // Tell Rust what the user accepted RIGHT NOW (and nothing else): it enforces the network on its own.
+  // If this fails nothing starts: no consent that Rust can see means no network, so fail closed.
+  await invoke("sync_grants", {
+    grants: Object.fromEntries([...wanted.keys()].map((id) => [id, getGrant(id)])),
+  });
+
+  // 1. stop what must not run anymore (disabled, removed) or must be replaced (new version)
+  for (const [id, plugin] of running) {
+    const want = wanted.get(id);
+    if (!want || signatures.get(id) !== signature(want.manifest, want.code)) {
+      plugin.stop();
+      running.delete(id);
+      signatures.delete(id);
+    }
+  }
+
+  // 2. start what must run and is not running yet; the others are left alone
+  for (const [id, { manifest, code }] of wanted) {
+    if (running.has(id) || failed.has(id)) continue;
+    const forbidden = findForbiddenSyntax(code);
+    if (forbidden) {
+      failed.add(id);
+      onCrash(id, forbidden);
+      continue;
+    }
     try {
-      const plugin = new Plugin(manifest, code, manifest.permissions, (id, why) => {
-        running.delete(id);
-        onCrash(id, why);
+      const plugin = new Plugin(manifest, code, manifest.permissions, (pid, why) => {
+        running.delete(pid);
+        signatures.delete(pid);
+        failed.add(pid);
+        onCrash(pid, why);
       });
-      running.set(manifest.id, plugin);
+      running.set(id, plugin);
+      signatures.set(id, signature(manifest, code));
     } catch (e) {
-      onCrash(manifest.id, e instanceof Error ? e.message : String(e));
+      failed.add(id);
+      onCrash(id, e instanceof Error ? e.message : String(e));
     }
   }
   return list;
 }
 
-// Two reloads at once (React StrictMode, double click) would leak workers: run them one by one.
+// Two syncs at once (React StrictMode, double click) would start a plugin twice: run them one by one.
 let queue: Promise<unknown> = Promise.resolve();
 
-/** (Re)starts every plugin whose permissions were accepted. Returns what is installed. */
+/**
+ * Starts the plugins whose permissions were accepted, stops the others, restarts the ones that were
+ * updated. A plugin that is running and unchanged is NOT touched (no flicker, no lost state).
+ * Returns what is installed.
+ */
 export function loadAll(onCrash: CrashHandler): Promise<Installed[]> {
-  const run = queue.then(() => doLoadAll(onCrash));
+  const run = queue.then(() => reconcile(onCrash));
   queue = run.catch(() => undefined);
   return run;
 }
