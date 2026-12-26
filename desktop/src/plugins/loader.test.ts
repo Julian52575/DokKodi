@@ -231,7 +231,7 @@ describe("talking to a running plugin", () => {
   });
 });
 
-const GOOD = { id: "1", title: "Sintel", license: "CC BY", streamUrl: "https://h.example.com/x.mp4" };
+const GOOD = `{ id: "1", title: "Sintel", license: "CC BY", streamUrl: "https://h.example.com/x.mp4" }`;
 const source = (id: string, body: string) => ({
   manifest: makeManifest({ id, name: id, type: "source", permissions: ["network"], network: { hosts: ["h.example.com"] } }),
   code: `epikodi.register({ search: async (q) => (${body}) })`,
@@ -287,7 +287,7 @@ describe("searchSources", () => {
   it("asks every running source and keeps only clean results", async () => {
     await start(
       source("a.a", `[{ id: "1", title: q, license: "CC BY", streamUrl: "https://h.example.com/x.mp4" }, { id: "2", title: "x", streamUrl: "https://h.example.com/y.mp4" }]`),
-      source("b.b", `[{ ...${JSON.stringify(GOOD)}, streamUrl: "https://evil.example.com/z.mp4" }]`),
+      source("b.b", `[{ ...${GOOD}, streamUrl: "https://evil.example.com/z.mp4" }]`),
     );
     const answers = await searchSources("Sintel");
     expect(answers.map((a) => [a.pluginId, a.results.length])).toEqual([["a.a", 1], ["b.b", 0]]);
@@ -295,7 +295,7 @@ describe("searchSources", () => {
   });
 
   it("reports a failing source and still returns the others", async () => {
-    await start(source("a.a", `(() => { throw new Error("API down") })()`), source("b.b", `[${JSON.stringify(GOOD)}]`));
+    await start(source("a.a", `(() => { throw new Error("API down") })()`), source("b.b", `[${GOOD}]`));
     const [a, b] = await searchSources("x");
     expect(a.error).toContain("API down");
     expect(a.results).toEqual([]);
@@ -303,7 +303,7 @@ describe("searchSources", () => {
   });
 
   it("does not ask plugins of other types, and cuts a very long query", async () => {
-    await start(source("a.a", `[{ ...${JSON.stringify(GOOD)}, title: String(q.length) }]`), metadata("m.m", "null"));
+    await start(source("a.a", `[{ ...${GOOD}, title: String(q.length) }]`), metadata("m.m", "null"));
     const answers = await searchSources("x".repeat(1000));
     expect(answers).toHaveLength(1);
     expect(answers[0].results[0].title).toBe("200");
