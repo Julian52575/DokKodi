@@ -417,7 +417,9 @@ Un plugin est du code non fiable, écrit par n'importe qui. Il tourne dans un
 Web Worker (pas de DOM, pas d'IPC Tauri) et ne parle à l'app qu'à travers
 `epikodi`. Les couches, de la plus forte à la plus faible :
 
-1. **CSP** (`tauri.conf.json`) : `connect-src` n'a aucun hôte externe,
+1. **CSP** (`tauri.conf.json`) : `connect-src` n'a aucun hôte externe (seule
+   exception, `http://127.0.0.1:*` pour les
+   [serveurs de l'app](../desktop/http-api.md), voir *Limites connues*),
    `script-src 'self'` interdit `eval`, `new Function` et les scripts distants,
    `img-src` n'a aucun hôte distant. Un Worker blob en hérite : même un plugin
    qui trouverait `fetch` ne peut rien envoyer dehors. *C'est de la
@@ -505,6 +507,12 @@ dans leurs slots, le seul accès réseau est `plugin_fetch`, les thèmes changen
 - Les mesures ont utilisé un **faux backend Tauri** (les vraies commandes Rust
   ont été testées à part) ; l'auteur de ce document n'a pas lancé l'app
   complète dans la vraie coquille Tauri.
+- **La CSP laisse passer `127.0.0.1`**, dont l'interface a besoin pour le
+  serveur de médias (port aléatoire). Un plugin qui contournerait la sandbox et
+  retrouverait `fetch` pourrait donc joindre les serveurs locaux, et demander au
+  serveur de médias de contacter une adresse (`POST /sources`). Pour cette voie,
+  la seule barrière est la sandbox. Les mesures ci-dessus datent d'avant
+  cette exception.
 - Le consentement vit dans `localStorage` (l'interface) et est recopié dans
   Rust. Une compromission de la webview elle-même (pas d'un plugin) pourrait le
   changer.

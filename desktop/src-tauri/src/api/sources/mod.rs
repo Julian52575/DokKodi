@@ -311,7 +311,8 @@ mod tests {
     }
 
     fn write_video() -> std::path::PathBuf {
-        let p = std::env::temp_dir().join(format!("dokkodi-fake-nas-{}.mkv", std::process::id()));
+        // One file per fake NAS: tests run in parallel, and a write truncates the file another one reads.
+        let p = std::env::temp_dir().join(format!("dokkodi-fake-nas-{}.mkv", uuid::Uuid::new_v4()));
         std::fs::write(&p, VIDEO).unwrap();
         p
     }
@@ -463,18 +464,44 @@ mod tests {
         let address = std::env::var("DOKKODI_TEST_NAS").unwrap_or_else(|_| "127.0.0.1:8200".into());
         let app = app();
         let (status, _, body) = call(&app, post_source(&address)).await;
-        assert_eq!(status, StatusCode::CREATED, "{}", String::from_utf8_lossy(&body));
+        assert_eq!(
+            status,
+            StatusCode::CREATED,
+            "{}",
+            String::from_utf8_lossy(&body)
+        );
         let id = json(&body)["id"].as_str().unwrap().to_owned();
-        let (_, _, body) = call(&app, Request::get(format!("/sources/{id}/media")).body(Body::empty()).unwrap()).await;
+        let (_, _, body) = call(
+            &app,
+            Request::get(format!("/sources/{id}/media"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
         let media = json(&body);
         println!("{media:#}");
         let first = media[0]["id"].as_str().unwrap();
         let uri = format!("/sources/{id}/media/{}", urlencode(first));
-        let (status, _, body) = call(&app, Request::get(uri).header(header::RANGE, "bytes=0-99").body(Body::empty()).unwrap()).await;
+        let (status, _, body) = call(
+            &app,
+            Request::get(uri)
+                .header(header::RANGE, "bytes=0-99")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
         assert_eq!((status, body.len()), (StatusCode::PARTIAL_CONTENT, 100));
     }
 
     fn urlencode(s: &str) -> String {
-        s.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+        s.bytes()
+            .map(|b| {
+                if b.is_ascii_alphanumeric() {
+                    (b as char).to_string()
+                } else {
+                    format!("%{b:02X}")
+                }
+            })
+            .collect()
     }
 }
