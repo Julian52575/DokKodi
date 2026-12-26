@@ -138,9 +138,11 @@ jobs:
         with:
           # --include-fragments vérifie aussi les ancres comme #2-branche-et-commits.
           # .readme-badges/ n'arrive sur main qu'avec la PR openssf-update.
+          # ../../releases/latest n'existe que sur GitHub, pas dans le dépôt.
           args: >-
             --no-progress --include-fragments
             --exclude '\.readme-badges/'
+            --exclude '/releases/latest$'
             ${{ steps.files.outputs.files }}
           fail: true
           failIfEmpty: false # un fichier sans aucun lien est valide

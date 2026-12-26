@@ -545,7 +545,7 @@ describe("changing one plugin does not reload the others", () => {
     accept(a().manifest);
     accept(b().manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     const beta = await screen.findByText("Texte B");
     await screen.findByText("Texte A");
     expect(FakeWorker.instances).toHaveLength(2);
@@ -563,7 +563,7 @@ describe("changing one plugin does not reload the others", () => {
     accept(a().manifest);
     nextInstall = b();
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     const alpha = await screen.findByText("Texte A");
 
     await user.click(screen.getByRole("button", { name: "Installer une extension…" }));
@@ -579,7 +579,7 @@ describe("changing one plugin does not reload the others", () => {
     disk = [a(), b()];
     accept(b().manifest);
     const user = userEvent.setup();
-    render(<App />);
+    renderApp();
     await screen.findByText("Texte B");
     await user.click(within(screen.getByText("Alpha").closest("li")!).getByRole("button", { name: "Activer" }));
     await user.click(await screen.findByRole("button", { name: "Accepter et activer" }));

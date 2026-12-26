@@ -15,18 +15,27 @@ fn on_web_process_crash(app: &AppHandle, reason: &str) {
 /// DOKKODI_CORE_DUMP_LIMIT (bytes, or "unlimited") overrides it to debug a crash.
 #[cfg(target_os = "linux")]
 pub fn set_core_dump_limit() {
-    let wanted = match std::env::var("DOKKODI_CORE_DUMP_LIMIT").ok().as_deref().map(str::trim) {
+    let wanted = match std::env::var("DOKKODI_CORE_DUMP_LIMIT")
+        .ok()
+        .as_deref()
+        .map(str::trim)
+    {
         None | Some("") => 1,
         Some("unlimited") => libc::RLIM_INFINITY,
         Some(v) => match v.parse() {
             Ok(n) => n,
             Err(_) => {
-                eprintln!("DOKKODI_CORE_DUMP_LIMIT={v} is not a number of bytes; using 1 (no dump).");
+                eprintln!(
+                    "DOKKODI_CORE_DUMP_LIMIT={v} is not a number of bytes; using 1 (no dump)."
+                );
                 1
             }
         },
     };
-    let mut lim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    let mut lim = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
     // SAFETY: plain syscalls on a local struct.
     unsafe {
         if libc::getrlimit(libc::RLIMIT_CORE, &mut lim) == 0 {
@@ -40,15 +49,23 @@ pub fn set_core_dump_limit() {
 pub fn set_core_dump_limit() {}
 
 pub fn exit_when_web_process_dies(app: &tauri::App) -> tauri::Result<()> {
-    let Some(window) = app.get_webview_window("main") else { return Ok(()) };
+    let Some(window) = app.get_webview_window("main") else {
+        return Ok(());
+    };
     let handle = app.handle().clone();
-    window.with_webview(move |webview| watch(webview, move |reason| on_web_process_crash(&handle, &reason)))
+    window.with_webview(move |webview| {
+        watch(webview, move |reason| {
+            on_web_process_crash(&handle, &reason)
+        })
+    })
 }
 
 #[cfg(target_os = "linux")]
 fn watch(webview: tauri::webview::PlatformWebview, on_crash: impl Fn(String) + 'static) {
     use webkit2gtk::WebViewExt;
-    webview.inner().connect_web_process_terminated(move |_, reason| on_crash(format!("{reason:?}")));
+    webview
+        .inner()
+        .connect_web_process_terminated(move |_, reason| on_crash(format!("{reason:?}")));
 }
 
 // TODO: detect WebView2 `ProcessFailed` (Windows) and WKWebView's content-process termination (macOS) <JB 2026-12-08>
