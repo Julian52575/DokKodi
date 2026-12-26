@@ -105,6 +105,7 @@ Au quotidien :
 | Recette | Rôle |
 | ------- | ---- |
 | `just desktop-dev` | l'app desktop seule, avec rechargement à chaud |
+| `just desktop-screenshot` | l'app desktop sans écran, pilotée puis capturée en PNG ([détails](./docs/desktop/headless-screenshot.md)) |
 | `just mobile-start` | le serveur de dev Expo seul ; appuyez sur `a` pour ouvrir Android |
 | `just nas-up` | démarrer un NAS de test local (SMB, NFS, DLNA) dans Docker |
 | `just plugin-new <nom> [type]` | créer un plugin à partir d'un modèle |

@@ -5,7 +5,7 @@
 { pkgs, unstable }:
 # Only each tool's binaries: a `dev` output (curl's) would also put nixpkgs'
 # own openssl on PATH.
-map (file: pkgs.lib.getBin (import file { inherit pkgs unstable; })) [
+map (file: pkgs.lib.getBin (import file { inherit pkgs unstable; })) ([
   ./actionlint.nix
   ./android-cmdline-tools.nix
   ./check-jsonschema.nix
@@ -20,4 +20,4 @@ map (file: pkgs.lib.getBin (import file { inherit pkgs unstable; })) [
   ./rust.nix
   ./shellcheck.nix
   ./zizmor.nix
-]
+] ++ pkgs.lib.optional pkgs.stdenv.isLinux ./xvfb.nix)
