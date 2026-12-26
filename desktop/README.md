@@ -1,14 +1,14 @@
 # DokKodi desktop
 
-Tauri 2 app: React + Vite + Tailwind frontend in `src/`, Rust backend in
-`src-tauri/`. From the repo root, in the Nix shell:
+Application Tauri 2 : frontend React + Vite + Tailwind dans `src/`, backend
+Rust dans `src-tauri/`. Depuis la racine du dépôt, dans le shell Nix :
 
 ```bash
-just desktop-dev     # run with hot reload
-just desktop-build   # build the installers
-just desktop-check   # lint, type-check, cargo fmt/clippy/test
+just desktop-dev     # lancer avec rechargement à chaud
+just desktop-build   # construire les installeurs
+just desktop-check   # lint, vérification des types, cargo fmt/clippy/test
 ```
 
-Recommended editor setup: [VS Code](https://code.visualstudio.com/) +
+Éditeur recommandé : [VS Code](https://code.visualstudio.com/) +
 [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) +
 [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer).
