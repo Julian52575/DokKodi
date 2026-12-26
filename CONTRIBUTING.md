@@ -92,9 +92,17 @@ Sur une PR, seuls les jobs dont les fichiers ont changé tournent ;
 | `workflow-lint`, `zizmor` | `.github/` | `just lint-workflows` |
 | `dependencies-audit` | un `package-lock.json` ou `Cargo.lock` | mettre à jour la dépendance |
 
-Aussi sur chaque PR : `conventional-title` (indicatif : vérifie que le titre
-est un Conventional Commit), et `ci-sast-required` (audit par des outils
+Aussi sur chaque PR, à titre indicatif : `conventional-title` (le titre est un
+Conventional Commit), `pr-body` (la PR a une description), `docs-updated` (un
+fichier Markdown change avec le code), `docs-links` (les liens des fichiers
+Markdown modifiés marchent) ; et `ci-sast-required` (audit par des outils
 externes : CodeQL, SonarQube ; voir [`.sast/README.md`](./.sast/README.md)).
+
+### Piles de PR
+
+Quand plusieurs PR forment une même itération, empilez-les avec
+[`gh stack`](https://github.com/github/gh-stack) : chaque PR vise la branche de
+la précédente, et la pile se fusionne en partant du bas.
 
 ### 4. Release
 

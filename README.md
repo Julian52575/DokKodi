@@ -107,7 +107,8 @@ Au quotidien :
 | `just desktop-dev` | l'app desktop seule, avec rechargement à chaud |
 | `just mobile-start` | le serveur de dev Expo seul ; appuyez sur `a` pour ouvrir Android |
 | `just nas-up` | démarrer un NAS de test local (SMB, NFS, DLNA) dans Docker |
-| `just plugins-pack` | construire les plugins d'exemple dans `plugins/dist/` |
+| `just plugin-new <nom> [type]` | créer un plugin à partir d'un modèle |
+| `just plugins-check`, `just plugins-pack` | vérifier les plugins, les construire dans `plugins/dist/` |
 | `just desktop-build`, `just mobile-apk` | construire les installateurs en local |
 
 Lancez `just` pour lister toutes les recettes, ou lisez le [justfile](./justfile).
@@ -117,7 +118,7 @@ Lancez `just` pour lister toutes les recettes, ou lisez le [justfile](./justfile
 ```
 desktop/          app Tauri : src/ (interface React), src-tauri/ (cœur Rust)
 mobile/           app Expo (React Native + NativeWind), Android
-plugins/          plugins d'exemple (manifest.json + main.js)
+plugins/          plugins d'exemple (manifest.json + main.js) et types de leur API
 nas/              NAS de test local pour le développement
 docs/             documentation développeur et journal de dépannage
 nix/, flake.nix   shell de dev, un fichier par outil épinglé
