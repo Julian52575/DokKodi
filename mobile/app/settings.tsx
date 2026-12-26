@@ -1,15 +1,15 @@
 import { router } from 'expo-router';
-import { View, Text, Pressable } from 'react-native';
+import { Text, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { removeConnection } from '@/storage/auth';
 
-export default function SettingsScreen() {
-  async function disconnect() {
-    await removeConnection();
-    router.replace('/');
-  }
+async function disconnect() {
+  await removeConnection();
+  router.replace('/');
+}
 
+export default function SettingsScreen() {
   return (
     <SafeAreaView className="flex-1 items-center justify-center gap-4">
       <Text className="text-2xl font-bold">Paramètres</Text>

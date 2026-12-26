@@ -34,9 +34,6 @@ export default function QRScanner() {
       // Validation du QR code.
       if (
         (payload.type && payload.type !== 'epikodi_pairing') ||
-        !payload.version ||
-        typeof payload.version !== 'number' ||
-        isNaN(payload.version) ||
         payload.version !== 1 ||
         typeof payload.host !== 'string' ||
         typeof payload.port !== 'number' ||
@@ -51,7 +48,6 @@ export default function QRScanner() {
 
       // Connexion au desktop.
       const response = await pairWithDesktop(payload);
-      console.log('3. Réponse du desktop :', response);
 
       if (!response.success || !response.access_token) {
         throw new Error("L'appairage a échoué.");
