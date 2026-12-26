@@ -13,7 +13,8 @@ const emit = () => listeners.forEach((l) => l());
 
 function setSlot(slot: Slot, next: Contribution[]) {
   const copy = { ...state };
-  if (next.length > 0) copy[slot] = next.sort((a, b) => a.pluginId.localeCompare(b.pluginId));
+  next.sort((a, b) => a.pluginId.localeCompare(b.pluginId));
+  if (next.length > 0) copy[slot] = next;
   else delete copy[slot];
   state = copy;
   emit();
@@ -23,7 +24,9 @@ const others = (slot: Slot, pluginId: string) => (state[slot] ?? []).filter((c) 
 export const uiStore = {
   subscribe(listener: () => void) {
     listeners.add(listener);
-    return () => void listeners.delete(listener);
+    return () => {
+      listeners.delete(listener);
+    };
   },
   getState: (): State => state,
   slot: (slot: Slot): Contribution[] => state[slot] ?? EMPTY,

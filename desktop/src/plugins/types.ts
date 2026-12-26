@@ -58,15 +58,46 @@ function text(o: Record<string, unknown>, key: string): string {
 }
 
 function parseSetting(raw: unknown): SettingField {
-  if (!isRecord(raw)) throw new Error("manifeste invalide : réglage incorrect");
+  if (!isRecord(raw)) throw new TypeError("manifeste invalide : réglage incorrect");
   const type = raw.type;
   if (type !== "text" && type !== "number" && type !== "boolean") {
     throw new Error("manifeste invalide : type de réglage inconnu");
   }
   if (typeof raw.default !== (type === "text" ? "string" : type)) {
-    throw new Error("manifeste invalide : valeur par défaut du réglage incorrecte");
+    throw new TypeError("manifeste invalide : valeur par défaut du réglage incorrecte");
   }
   return { key: text(raw, "key"), label: text(raw, "label"), type, default: raw.default as SettingValue };
+}
+
+function parsePermissions(raw: unknown): Permission[] {
+  if (!Array.isArray(raw)) {
+    throw new TypeError("manifeste invalide : « permissions » doit être une liste");
+  }
+  for (const p of raw) {
+    if (!(PERMISSIONS as readonly unknown[]).includes(p)) {
+      throw new Error(`manifeste invalide : permission « ${String(p)} » inconnue`);
+    }
+  }
+  return [...new Set(raw as Permission[])];
+}
+
+function parseNetwork(raw: unknown): { hosts: string[] } {
+  const hosts = isRecord(raw) ? raw.hosts : undefined;
+  if (!Array.isArray(hosts) || !hosts.every((h) => typeof h === "string" && h !== "")) {
+    throw new Error("manifeste invalide : « network.hosts » doit être une liste de textes");
+  }
+  return { hosts: hosts as string[] };
+}
+
+function parseSlots(raw: unknown, permissions: Permission[]): Slot[] {
+  const slots = raw ?? [];
+  if (!Array.isArray(slots) || !slots.every(isSlot)) {
+    throw new Error("manifeste invalide : « slots » contient une zone inconnue");
+  }
+  if (permissions.includes("ui") !== slots.length > 0) {
+    throw new Error("manifeste invalide : la permission « ui » et « slots » vont ensemble");
+  }
+  return [...new Set(slots)];
 }
 
 /** The manifest comes from a third party: check every field before trusting it. */
@@ -78,15 +109,7 @@ export function parseManifest(raw: unknown): Manifest {
     throw new Error(`manifeste invalide : type « ${type} » inconnu`);
   }
 
-  if (!Array.isArray(raw.permissions)) {
-    throw new Error("manifeste invalide : « permissions » doit être une liste");
-  }
-  for (const p of raw.permissions) {
-    if (!(PERMISSIONS as readonly unknown[]).includes(p)) {
-      throw new Error(`manifeste invalide : permission « ${String(p)} » inconnue`);
-    }
-  }
-
+  const permissions = parsePermissions(raw.permissions);
   const manifest: Manifest = {
     id: text(raw, "id"),
     name: text(raw, "name"),
@@ -94,25 +117,13 @@ export function parseManifest(raw: unknown): Manifest {
     author: text(raw, "author"),
     description: text(raw, "description"),
     type: type as PluginType,
-    permissions: [...new Set(raw.permissions as Permission[])],
+    permissions,
   };
 
-  if (raw.network !== undefined) {
-    const hosts = isRecord(raw.network) ? raw.network.hosts : undefined;
-    if (!Array.isArray(hosts) || !hosts.every((h) => typeof h === "string" && h !== "")) {
-      throw new Error("manifeste invalide : « network.hosts » doit être une liste de textes");
-    }
-    manifest.network = { hosts: hosts as string[] };
-  }
+  if (raw.network !== undefined) manifest.network = parseNetwork(raw.network);
 
-  const slots = raw.slots ?? [];
-  if (!Array.isArray(slots) || !slots.every(isSlot)) {
-    throw new Error("manifeste invalide : « slots » contient une zone inconnue");
-  }
-  if (manifest.permissions.includes("ui") !== (slots.length > 0)) {
-    throw new Error("manifeste invalide : la permission « ui » et « slots » vont ensemble");
-  }
-  if (slots.length > 0) manifest.slots = [...new Set(slots)];
+  const slots = parseSlots(raw.slots, permissions);
+  if (slots.length > 0) manifest.slots = slots;
 
   if (type === "theme") {
     if (manifest.permissions.length > 0 || manifest.slots || manifest.network) {
@@ -124,7 +135,7 @@ export function parseManifest(raw: unknown): Manifest {
   }
 
   if (raw.settings !== undefined) {
-    if (!Array.isArray(raw.settings)) throw new Error("manifeste invalide : « settings » doit être une liste");
+    if (!Array.isArray(raw.settings)) throw new TypeError("manifeste invalide : « settings » doit être une liste");
     manifest.settings = raw.settings.map(parseSetting);
   }
   return manifest;

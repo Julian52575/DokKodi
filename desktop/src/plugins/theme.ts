@@ -29,8 +29,8 @@ export type ThemeSpec = {
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 function rgb(hex: string): [number, number, number] {
-  const h = hex.length === 4 ? [...hex.slice(1)].map((c) => c + c).join("") : hex.slice(1);
-  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+  const h = hex.length === 4 ? Array.from(hex.slice(1), (c) => c + c).join("") : hex.slice(1);
+  return [0, 2, 4].map((i) => Number.parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
 }
 
 function luminance(hex: string): number {

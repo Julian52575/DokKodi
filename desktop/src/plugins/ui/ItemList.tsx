@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { withKeys } from "@/lib/keys";
 import type { ListItem } from "./nodes";
 
 type Props = {
@@ -9,8 +10,8 @@ type Props = {
 };
 
 /** Items you move through with the arrow keys (one tab stop, like a TV menu); Enter activates. */
-export function ItemList({ items, columns, label, onActivate }: Props) {
-  const ref = useRef<HTMLDivElement>(null);
+export function ItemList({ items, columns, label, onActivate }: Readonly<Props>) {
+  const ref = useRef<HTMLFieldSetElement>(null);
   const [current, setCurrent] = useState(0);
   const active = Math.min(current, Math.max(0, items.length - 1));
 
@@ -28,19 +29,19 @@ export function ItemList({ items, columns, label, onActivate }: Props) {
   }
 
   return (
-    <div
+    <fieldset
       ref={ref}
-      role="group"
       aria-label={label}
-      onKeyDown={onKeyDown}
-      className="grid gap-3"
+      className="grid min-w-0 gap-3"
       style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
     >
-      {items.map((it, i) => (
+      {/* not keyed by title: a live title must not remount the focused button */}
+      {withKeys(items, (it) => `${it.action}:${it.value ?? ""}`).map(({ key, item: it }, i) => (
         <button
-          key={i}
+          key={key}
           type="button"
           tabIndex={i === active ? 0 : -1}
+          onKeyDown={onKeyDown}
           onFocus={() => setCurrent(i)}
           onClick={() => onActivate(it)}
           className="flex items-center gap-3 rounded-xl border bg-card p-3 text-left text-card-foreground outline-none focus-visible:ring-4 focus-visible:ring-ring"
@@ -52,6 +53,6 @@ export function ItemList({ items, columns, label, onActivate }: Props) {
           </span>
         </button>
       ))}
-    </div>
+    </fieldset>
   );
 }

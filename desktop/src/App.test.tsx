@@ -250,7 +250,7 @@ describe("plugins draw where they asked to", () => {
     expect(within(group).getByRole("img", { name: "Soleil" })).toBeInTheDocument();
     expect(within(group).getAllByRole("img")).toHaveLength(2); // sun + png; the unlabelled moon is decoration
     expect(within(group).getByAltText("logo")).toHaveAttribute("src", png);
-    expect(within(group).getByRole("progressbar", { name: "Charge" })).toHaveAttribute("aria-valuenow", "50");
+    expect(within(group).getByRole("progressbar", { name: "Charge" })).toHaveAttribute("value", "50");
     expect(within(group).getByRole("button", { name: "Lire" })).toBeInTheDocument();
   });
 

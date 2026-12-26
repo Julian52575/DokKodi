@@ -44,7 +44,7 @@ export function PairingQRCode() {
   }
 
   useEffect(() => {
-    generateQR();
+    void generateQR();
   }, []);
 
   if (loading) return <p>Génération du QR code...</p>;

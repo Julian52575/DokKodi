@@ -5,7 +5,7 @@ import { NodeView } from "./NodeView";
 import { uiStore } from "./uiStore";
 
 /** A place of the app where plugins can draw. Renders nothing while no plugin uses it. */
-export function Slot({ name, className }: { name: SlotName; className?: string }) {
+export function Slot({ name, className }: Readonly<{ name: SlotName; className?: string }>) {
   const items = useSyncExternalStore(uiStore.subscribe, () => uiStore.slot(name));
   if (items.length === 0) return null;
   return (

@@ -7,6 +7,7 @@ import { SourcesPanel } from "./plugins/SourcesPanel";
 import { Slot } from "./plugins/ui/Slot";
 import { usePlugins } from "./plugins/usePlugins";
 import { PairingQRCode } from "@/components/PairingQRCode";
+import { withKeys } from "@/lib/keys";
 import { VideoPlayer } from "./player/VideoPlayer";
 
 // The active theme chooses how many columns the home screen has.
@@ -34,8 +35,8 @@ export default function App() {
       <div role="status" aria-live="polite">
         {plugins.errors.length > 0 && (
           <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3">
-            {plugins.errors.map((e, i) => (
-              <p key={i}>{e}</p>
+            {withKeys(plugins.errors, (e) => e).map(({ key, item }) => (
+              <p key={key}>{item}</p>
             ))}
             <button className="text-sm underline" onClick={plugins.clearErrors}>
               Masquer les messages

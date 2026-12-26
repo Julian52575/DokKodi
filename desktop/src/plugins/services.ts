@@ -41,7 +41,9 @@ export function createMemoryLibrary(): LibraryService {
     },
     subscribe(fn) {
       listeners.add(fn);
-      return () => void listeners.delete(fn);
+      return () => {
+        listeners.delete(fn);
+      };
     },
   };
 }
@@ -82,7 +84,9 @@ export function createMemoryPlayer(): PlayerService {
     state: () => state,
     subscribe(fn) {
       listeners.add(fn);
-      return () => void listeners.delete(fn);
+      return () => {
+        listeners.delete(fn);
+      };
     },
   };
 }
