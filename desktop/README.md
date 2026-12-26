@@ -7,6 +7,7 @@ du dépôt, dans le shell Nix :
 ```bash
 just desktop-dev     # lancer avec rechargement à chaud
 just desktop-build   # construire les installateurs
+just desktop-screenshot home.png   # lancer sans écran et capturer la page
 just desktop-check   # lint, vérification des types, cargo fmt/clippy/test
 ```
 
@@ -92,6 +93,9 @@ d'appairage.
 - **NAS de dev** : `just nas-up` lance un serveur DLNA sur
   `http://127.0.0.1:8200`, l'adresse que propose le lecteur ; voir
   [nas/README.md](../nas/README.md).
+- **Capture sans écran** : `just desktop-screenshot` lance l'app, clique et
+  enregistre un PNG, par exemple pour un agent ; voir
+  [headless-screenshot.md](../docs/desktop/headless-screenshot.md).
 - **Éditeur** : [VS Code](https://code.visualstudio.com/) +
   [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) +
   [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer).

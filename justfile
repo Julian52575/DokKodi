@@ -46,6 +46,19 @@ desktop-rust-coverage:
     sed -i.bak "s|^SF:$PWD/|SF:|" desktop/src-tauri/coverage/lcov.info && rm desktop/src-tauri/coverage/lcov.info.bak
     cd desktop/src-tauri && cargo llvm-cov report --summary-only
 
+# Build the app, run it headlessly and save a screenshot, e.g. `just desktop-screenshot out.png --click "Extensions et appairage"` (Linux)
+[positional-arguments]
+desktop-screenshot *args: _desktop-debug
+    python3 scripts/desktop_screenshot.py "$@"
+
+# Test the scripts of scripts/, against the real app for the screenshot tool
+scripts-check: _desktop-debug
+    python3 -m unittest discover -s scripts -v
+
+# (internal) build a debug app with the page embedded: it needs no dev server
+_desktop-debug: _deps
+    cd desktop && npm run tauri build -- --debug --no-bundle
+
 # Pack every plugin of plugins/ into plugins/dist/<name>.epkg (+ SHA256SUMS)
 plugins-pack:
     python3 scripts/pack_plugins.py
@@ -102,7 +115,7 @@ nas-rm:
 #### Everything
 
 # Run every check, as CI does
-ci: desktop-check mobile-check lint-workflows
+ci: desktop-check mobile-check scripts-check lint-workflows
 
 #### Lint
 
