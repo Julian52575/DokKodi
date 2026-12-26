@@ -39,6 +39,13 @@ desktop-check:
     cd desktop && npm run lint && npm test && npm run build
     cd desktop/src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 
+# Test the Rust crate and write its coverage to desktop/src-tauri/coverage/lcov.info (paths relative to the repo, for SonarQube)
+desktop-rust-coverage:
+    mkdir -p desktop/src-tauri/coverage
+    cd desktop/src-tauri && cargo llvm-cov --locked --lcov --output-path coverage/lcov.info
+    sed -i.bak "s|^SF:$PWD/|SF:|" desktop/src-tauri/coverage/lcov.info && rm desktop/src-tauri/coverage/lcov.info.bak
+    cd desktop/src-tauri && cargo llvm-cov report --summary-only
+
 # Pack every plugin of plugins/ into plugins/dist/<name>.epkg (+ SHA256SUMS)
 plugins-pack:
     python3 scripts/pack_plugins.py

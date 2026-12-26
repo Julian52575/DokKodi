@@ -56,6 +56,13 @@ sévérité **error** ; les warnings et les notes sont seulement signalés.
    `sonar-project.properties`.
 4. Attendez qu'un run passe sur `main` avant d'attendre l'analyse des PR.
 
-Le job échoue quand la Quality Gate échoue. La couverture doit être générée
-dans le job — SonarQube ne fait qu'importer les rapports. Paramètres :
+Le job échoue quand la Quality Gate échoue. SonarQube ne fait qu'importer la
+couverture : le job lance donc `npm test` dans `desktop/` et `mobile/` avant
+l'analyse, et reçoit celle du crate Rust du job `rust-coverage`
+(`cargo llvm-cov` ; en local : `just desktop-rust-coverage`). Clippy n'est pas
+relancé ici : `ci.yml` s'en charge.
+
+Quand un dossier de code est ajouté, déplacé ou supprimé, mettez à jour
+`sonar.sources` et `sonar.tests` : l'analyse échoue si un chemin n'existe pas,
+et ignore sans rien dire un dossier absent de la liste. Paramètres :
 [paramètres d'analyse](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/analysis-parameters/).
