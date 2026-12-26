@@ -1,13 +1,13 @@
-import { router } from "expo-router";
-import { View, Text, Pressable } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { router } from 'expo-router';
+import { View, Text, Pressable } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { removeConnection } from "@/storage/auth";
+import { removeConnection } from '@/storage/auth';
 
 export default function SettingsScreen() {
   async function disconnect() {
     await removeConnection();
-    router.replace("/");
+    router.replace('/');
   }
 
   return (

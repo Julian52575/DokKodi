@@ -1,4 +1,4 @@
-use axum::{extract::State, Json};
+use axum::{Json, extract::State};
 use local_ip_address::local_ip;
 use serde::Serialize;
 use uuid::Uuid;
@@ -14,9 +14,7 @@ pub struct PairingPayload {
     pub token: String,
 }
 
-pub async fn create_session(
-    State(pairing): State<PairingService>,
-) -> Json<PairingPayload> {
+pub async fn create_session(State(pairing): State<PairingService>) -> Json<PairingPayload> {
     let host = local_ip()
         .map(|ip| ip.to_string())
         .unwrap_or_else(|_| "127.0.0.1".to_string());

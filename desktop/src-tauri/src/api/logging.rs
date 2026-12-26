@@ -14,7 +14,9 @@ use axum::{
     middleware::Next,
     response::Response,
 };
-use tracing_subscriber::{filter::filter_fn, fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter, Layer as _};
+use tracing_subscriber::{
+    EnvFilter, Layer as _, filter::filter_fn, fmt, layer::SubscriberExt, util::SubscriberInitExt,
+};
 
 const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_FILES: usize = 5;
@@ -35,13 +37,26 @@ pub struct RotatingFile {
 impl RotatingFile {
     pub fn open(dir: &Path, max_bytes: u64, max_files: usize) -> io::Result<Self> {
         fs::create_dir_all(dir)?;
-        let file = OpenOptions::new().create(true).append(true).open(dir.join(FILE_NAME))?;
+        let file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join(FILE_NAME))?;
         let size = file.metadata()?.len();
-        Ok(Self { dir: dir.to_path_buf(), max_bytes, max_files, file, size })
+        Ok(Self {
+            dir: dir.to_path_buf(),
+            max_bytes,
+            max_files,
+            file,
+            size,
+        })
     }
 
     fn path(&self, n: usize) -> PathBuf {
-        if n == 0 { self.dir.join(FILE_NAME) } else { self.dir.join(format!("{FILE_NAME}.{n}")) }
+        if n == 0 {
+            self.dir.join(FILE_NAME)
+        } else {
+            self.dir.join(format!("{FILE_NAME}.{n}"))
+        }
     }
 
     fn rotate(&mut self) -> io::Result<()> {
@@ -49,7 +64,10 @@ impl RotatingFile {
         for n in (0..self.max_files - 1).rev() {
             let _ = fs::rename(self.path(n), self.path(n + 1));
         }
-        self.file = OpenOptions::new().create(true).append(true).open(self.path(0))?;
+        self.file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.path(0))?;
         self.size = 0;
         Ok(())
     }
@@ -75,14 +93,24 @@ impl Write for RotatingFile {
 pub fn init(log_dir: &Path) {
     let filter = || EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     let file_layer = match RotatingFile::open(log_dir, MAX_FILE_BYTES, MAX_FILES) {
-        Ok(f) => Some(fmt::layer().json().flatten_event(true).with_writer(Mutex::new(f)).with_filter(filter())),
+        Ok(f) => Some(
+            fmt::layer()
+                .json()
+                .flatten_event(true)
+                .with_writer(Mutex::new(f))
+                .with_filter(filter()),
+        ),
         Err(e) => {
             eprintln!("HTTP logs not written to {}: {e}", log_dir.display());
             None
         }
     };
     let _ = tracing_subscriber::registry()
-        .with(fmt::layer().with_filter(filter()).with_filter(filter_fn(|m| m.target() != FILE_ONLY)))
+        .with(
+            fmt::layer()
+                .with_filter(filter())
+                .with_filter(filter_fn(|m| m.target() != FILE_ONLY)),
+        )
         .with(file_layer)
         .try_init();
 }
@@ -130,15 +158,23 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         let mut w = RotatingFile::open(&dir, 100, 3).unwrap();
         for i in 0..50 {
-            w.write_all(format!("line {i:02} {}\n", "x".repeat(30)).as_bytes()).unwrap();
+            w.write_all(format!("line {i:02} {}\n", "x".repeat(30)).as_bytes())
+                .unwrap();
         }
-        let mut names: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        let mut names: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
         names.sort();
         assert_eq!(names, ["http.log", "http.log.1", "http.log.2"]);
         for n in &names {
             assert!(fs::metadata(dir.join(n)).unwrap().len() <= 100, "{n}");
         }
-        assert!(fs::read_to_string(dir.join("http.log")).unwrap().contains("line 49"));
+        assert!(
+            fs::read_to_string(dir.join("http.log"))
+                .unwrap()
+                .contains("line 49")
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 }

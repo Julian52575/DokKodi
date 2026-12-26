@@ -1,6 +1,6 @@
-import * as SecureStore from "expo-secure-store";
+import * as SecureStore from 'expo-secure-store';
 
-const CONNECTION_KEY = "epikodi_connection";
+const CONNECTION_KEY = 'epikodi_connection';
 
 export interface DesktopConnection {
   host: string;
@@ -8,13 +8,8 @@ export interface DesktopConnection {
   accessToken: string;
 }
 
-export async function saveConnection(
-  connection: DesktopConnection
-) {
-  await SecureStore.setItemAsync(
-    CONNECTION_KEY,
-    JSON.stringify(connection)
-  );
+export async function saveConnection(connection: DesktopConnection) {
+  await SecureStore.setItemAsync(CONNECTION_KEY, JSON.stringify(connection));
 }
 
 export async function getConnection(): Promise<DesktopConnection | null> {

@@ -1,5 +1,5 @@
 export interface PairingPayload {
-  type: "epikodi_pairing";
+  type: 'epikodi_pairing';
   version: 1;
   host: string;
   port: number;

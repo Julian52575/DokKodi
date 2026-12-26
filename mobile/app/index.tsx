@@ -1,9 +1,9 @@
-import { router } from "expo-router";
-import { useEffect, useState } from "react";
-import {  Text, Pressable, ActivityIndicator } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Text, Pressable, ActivityIndicator } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { getConnection } from "@/storage/auth";
+import { getConnection } from '@/storage/auth';
 
 export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
@@ -21,7 +21,6 @@ export default function HomeScreen() {
   }
 
   return (
-
     <SafeAreaView className="flex-1 items-center justify-center gap-4">
       <Text className="text-3xl font-bold">EpiKodi</Text>
 
@@ -29,7 +28,7 @@ export default function HomeScreen() {
         <>
           <Text>Desktop associé</Text>
 
-          <Pressable onPress={() => router.push("/settings")}>
+          <Pressable onPress={() => router.push('/settings')}>
             <Text>Paramètres</Text>
           </Pressable>
         </>
@@ -37,7 +36,7 @@ export default function HomeScreen() {
         <>
           <Text>Aucun Media Center associé.</Text>
 
-          <Pressable onPress={() => router.push("/pairing")}>
+          <Pressable onPress={() => router.push('/pairing')}>
             <Text>Connecter un appareil</Text>
           </Pressable>
         </>

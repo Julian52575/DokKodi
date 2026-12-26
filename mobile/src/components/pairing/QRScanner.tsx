@@ -51,7 +51,7 @@ export default function QRScanner() {
 
       // Connexion au desktop.
       const response = await pairWithDesktop(payload);
-      console.log("3. Réponse du desktop :", response);
+      console.log('3. Réponse du desktop :', response);
 
       if (!response.success || !response.access_token) {
         throw new Error("L'appairage a échoué.");
@@ -87,11 +87,11 @@ export default function QRScanner() {
 
   if (!permission.granted) {
     return (
-      <View className="flex-1 justify-center items-center gap-4 bg-black">
+      <View className="flex-1 items-center justify-center gap-4 bg-black">
         <Text>Autorisation caméra nécessaire.</Text>
 
-        <Pressable className='bg-white p-4 rounded-lg' onPress={requestPermission}>
-          <Text className='text-black font-bold'>Autoriser la caméra</Text>
+        <Pressable className="rounded-lg bg-white p-4" onPress={requestPermission}>
+          <Text className="font-bold text-black">Autoriser la caméra</Text>
         </Pressable>
       </View>
     );
@@ -99,8 +99,8 @@ export default function QRScanner() {
 
   if (connected) {
     return (
-      <View className="flex-1 justify-center items-center gap-4 bg-black">
-        <Text className='text-green-500 font-bold'>EpiKodi Desktop connecté !</Text>
+      <View className="flex-1 items-center justify-center gap-4 bg-black">
+        <Text className="font-bold text-green-500">EpiKodi Desktop connecté !</Text>
       </View>
     );
   }
@@ -116,25 +116,19 @@ export default function QRScanner() {
         onBarcodeScanned={scanned ? undefined : handleScan}
       />
 
-      <View className="absolute bottom-0 w-full p-6 gap-3 bg-black/75">
-        <Text className='text-white text-lg font-bold'>
-            Connecter EpiKodi
-        </Text>
+      <View className="absolute bottom-0 w-full gap-3 bg-black/75 p-6">
+        <Text className="text-lg font-bold text-white">Connecter EpiKodi</Text>
 
-        <Text className='text-white'>
-            Scannez le QR code affiché sur votre ordinateur.
-        </Text>
+        <Text className="text-white">Scannez le QR code affiché sur votre ordinateur.</Text>
 
         {loading && <ActivityIndicator size="large" />}
 
         {error && (
           <>
-            <Text className='text-red-500'>
-                {error}
-            </Text>
+            <Text className="text-red-500">{error}</Text>
 
-            <Pressable className='bg-white p-4 rounded-lg' onPress={retry}>
-              <Text className='text-black font-bold'>Réessayer</Text>
+            <Pressable className="rounded-lg bg-white p-4" onPress={retry}>
+              <Text className="font-bold text-black">Réessayer</Text>
             </Pressable>
           </>
         )}

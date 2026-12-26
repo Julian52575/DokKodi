@@ -1,6 +1,6 @@
-mod plugins;
 mod api;
 mod core;
+mod plugins;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -11,7 +11,10 @@ pub fn run() {
             api::logging::init(&app.path().app_log_dir()?);
             let api_port = api::config::api_port();
             let media = api::server::bind_media()?;
-            api::config::set_info(api::config::ServerInfo { api_port, media_port: media.local_addr()?.port() });
+            api::config::set_info(api::config::ServerInfo {
+                api_port,
+                media_port: media.local_addr()?.port(),
+            });
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = api::server::start_api(api_port).await {
                     api::logging::server_stopped("api", &e);
