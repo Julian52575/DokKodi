@@ -1,94 +1,100 @@
 # Plugins
 
-A plugin is a small JavaScript package that adds a feature to DokKodi without
-touching its code. Each plugin runs in its **own Web Worker** and can only act
-through the `epikodi` object, which asks the app (the *broker*) for everything.
-The broker checks the permissions the user accepted, and refuses the rest.
+Un plugin est un petit paquet JavaScript qui ajoute une fonction à DokKodi
+sans toucher à son code. Chaque plugin tourne dans son **propre Web Worker**
+et ne peut agir qu'à travers l'objet `epikodi`, qui demande tout à l'app (le
+*broker*). Le broker vérifie les permissions acceptées par l'utilisateur et
+refuse le reste.
 
-A plugin also **owns its UI**: the app exposes named places (*slots*), and the
-plugin tells it *what to draw there* (and later *what to change*). The app
-validates that description and draws it with its own components, so the theme
-and accessibility stay consistent. A plugin never sends HTML.
+Un plugin **possède aussi son interface** : l'app expose des emplacements
+nommés (*slots*), et le plugin lui dit *quoi y dessiner* (puis *quoi
+changer*). L'app valide cette description et la dessine avec ses propres
+composants : le thème et l'accessibilité restent cohérents. Un plugin
+n'envoie jamais de HTML.
 
 ```
  plugin main.js ──epikodi.fetchJson()──▶ Worker ──postMessage──▶ broker (Plugin.ts)
-                                                                   │ permission? host allowed?
+                                                                   │ permission ? hôte autorisé ?
                                               Rust plugin-http ◀───┘
 ```
 
-Code: `desktop/src/plugins/` (React/TS) and `desktop/src-tauri/src/plugins/` (Rust).
+Code : `desktop/src/plugins/` (React/TS) et `desktop/src-tauri/src/plugins/` (Rust).
 
-## Package layout
+## Structure d'un paquet
 
-An `.epkg` is a zip with these files **at its root**:
+Un `.epkg` est un zip qui contient ces fichiers **à sa racine** :
 
-| File | Required | Notes |
-| ---- | -------- | ----- |
-| `manifest.json` | yes | see below |
-| `main.js` | yes, except for themes | one file, classic script (no `import`) |
-| `icon.png` | no | reserved |
+| Fichier | Requis | Notes |
+| ------- | ------ | ----- |
+| `manifest.json` | oui | voir plus bas |
+| `main.js` | oui, sauf pour les thèmes | un seul fichier, script classique (pas d'`import`) |
+| `icon.png` | non | réservé |
 
-Any other file in the zip is ignored. Each file is limited to 5 MB.
+Tout autre fichier du zip est ignoré. Chaque fichier est limité à 5 Mo.
 
 ## `manifest.json`
 
-| Field | Type | Notes |
+| Champ | Type | Notes |
 | ----- | ---- | ----- |
-| `id` | text | unique, `a-z 0-9 . -`, max 64 chars, e.g. `fr.myteam.weather` |
-| `name`, `version`, `author`, `description` | text | shown to the user |
-| `type` | `widget` \| `source` \| `metadata` \| `theme` | see *Plugin types* |
-| `permissions` | list | any of `network`, `storage`, `settings`, `ui`, `library.read`, `playback.control`, `playback.events`; may be empty |
-| `slots` | list | where the plugin may draw (see below). Required with `ui`, forbidden without it |
-| `network.hosts` | list of hostnames | required to use `network`; exact match, https only |
-| `theme` | object | only (and required) for `type: "theme"`, see *Themes* |
-| `settings` | list | `{ key, label, type: "text"\|"number"\|"boolean", default }` |
+| `id` | texte | unique, `a-z 0-9 . -`, 64 caractères max, par exemple `fr.myteam.weather` |
+| `name`, `version`, `author`, `description` | texte | affichés à l'utilisateur |
+| `type` | `widget` \| `source` \| `metadata` \| `theme` | voir *Types de plugin* |
+| `permissions` | liste | parmi `network`, `storage`, `settings`, `ui`, `library.read`, `playback.control`, `playback.events` ; peut être vide |
+| `slots` | liste | où le plugin peut dessiner (voir plus bas). Requis avec `ui`, interdit sans |
+| `network.hosts` | liste de noms d'hôte | requis pour utiliser `network` ; correspondance exacte, https seulement |
+| `theme` | objet | seulement (et obligatoirement) pour `type: "theme"`, voir *Thèmes* |
+| `settings` | liste | `{ key, label, type: "text"\|"number"\|"boolean", default }` |
 
 ## Permissions
 
-The user sees them at install time and accepts or refuses. Everything else is denied.
+L'utilisateur les voit à l'installation et les accepte ou les refuse. Tout
+le reste est refusé.
 
-| Permission | Gives access to |
-| ---------- | --------------- |
-| `network` | `epikodi.fetchJson`, only for the hosts listed in `network.hosts` |
-| `storage` | `epikodi.storage.get/set`, private to the plugin |
+| Permission | Donne accès à |
+| ---------- | ------------- |
+| `network` | `epikodi.fetchJson`, seulement pour les hôtes listés dans `network.hosts` |
+| `storage` | `epikodi.storage.get/set`, privé au plugin |
 | `settings` | `epikodi.settings.get()` |
-| `ui` | `epikodi.ui.*`, only in the slots listed in `slots` |
-| `library.read` | `epikodi.library.query()`: titles, kinds and years of the user's library (never file locations) |
+| `ui` | `epikodi.ui.*`, seulement dans les slots listés dans `slots` |
+| `library.read` | `epikodi.library.query()` : titres, genres et années de la bibliothèque de l'utilisateur (jamais l'emplacement des fichiers) |
 | `playback.control` | `epikodi.player.pause/resume/stop/seek()` |
-| `playback.events` | the `onPlaybackEvent` hook and `epikodi.player.state()` |
+| `playback.events` | le hook `onPlaybackEvent` et `epikodi.player.state()` |
 
-An **update** that asks for a new permission, host or slot is not started until
-the user accepts again. An update with the same permissions starts directly.
+Une **mise à jour** qui demande une nouvelle permission, un nouvel hôte ou un
+nouveau slot ne démarre pas tant que l'utilisateur n'a pas de nouveau
+accepté. Une mise à jour aux mêmes permissions démarre directement.
 
-## Plugin types
+## Types de plugin
 
-| Type | The app calls | Answer (validated by the app) |
-| ---- | ------------- | ------------------------------ |
-| `widget` | nothing: it draws with `epikodi.ui` | |
-| `source` | `search(query)` | list of `{ id, title, year?, streamUrl, license, poster?, credit? }`. **`license` is mandatory** (legal contents only); `streamUrl` must be https on a host of `network.hosts`; `poster` must be an embedded image (use `epikodi.fetchImage`). Max 20 results. |
-| `metadata` | `getMetadata({ title, year?, kind })` | `{ title, overview?, poster?, cast[], genres[], rating?, runtime?, credit? }` or `null`. Providers are asked in order, the first useful answer wins. |
-| `theme` | nothing: it is data only | see *Themes* |
+| Type | L'app appelle | Réponse (validée par l'app) |
+| ---- | ------------- | --------------------------- |
+| `widget` | rien : il dessine avec `epikodi.ui` | |
+| `source` | `search(query)` | liste de `{ id, title, year?, streamUrl, license, poster?, credit? }`. **`license` est obligatoire** (contenus légaux uniquement) ; `streamUrl` doit être en https sur un hôte de `network.hosts` ; `poster` doit être une image intégrée (utilisez `epikodi.fetchImage`). 20 résultats max. |
+| `metadata` | `getMetadata({ title, year?, kind })` | `{ title, overview?, poster?, cast[], genres[], rating?, runtime?, credit? }` ou `null`. Les fournisseurs sont interrogés dans l'ordre, la première réponse utile gagne. |
+| `theme` | rien : ce n'est que des données | voir *Thèmes* |
 
-Any plugin can also implement `onPlaybackEvent(event)` (with `playback.events`),
-`onAction(action, value)` and `onSettingsChanged()`. A `source` or `metadata`
-plugin usually only needs `network`. If a source is down, the app says so and
-still shows the results of the others.
+Tout plugin peut aussi implémenter `onPlaybackEvent(event)` (avec
+`playback.events`), `onAction(action, value)` et `onSettingsChanged()`. Un
+plugin `source` ou `metadata` n'a en général besoin que de `network`. Si une
+source est indisponible, l'app le signale et affiche quand même les résultats
+des autres.
 
-The app side lives in `loader.ts` (`searchSources`, `resolveMetadata`,
-`emitPlaybackEvent`) and is used by `SourcesPanel.tsx`.
+Côté app, cela vit dans `loader.ts` (`searchSources`, `resolveMetadata`,
+`emitPlaybackEvent`), utilisé par `SourcesPanel.tsx`.
 
 ## Slots
 
-| Slot | Where |
-| ---- | ----- |
-| `header.left`, `header.right` | the top bar, left and right of the title |
-| `home.top`, `home.main`, `home.bottom` | the home screen (`home.main` is a 2-column grid) |
-| `footer` | the bottom of the page |
+| Slot | Emplacement |
+| ---- | ----------- |
+| `header.left`, `header.right` | la barre du haut, à gauche et à droite du titre |
+| `home.top`, `home.main`, `home.bottom` | l'écran d'accueil (`home.main` est une grille de 2 colonnes) |
+| `footer` | le bas de la page |
 
-To add a slot: add it to `SLOTS` in `desktop/src/plugins/types.ts` and put a
-`<Slot name="..." />` in the layout (`App.tsx`). Nothing else changes.
+Pour ajouter un slot : ajoutez-le à `SLOTS` dans
+`desktop/src/plugins/types.ts` et placez un `<Slot name="..." />` dans la mise
+en page (`App.tsx`). Rien d'autre ne change.
 
-## Drawing: `epikodi.ui`
+## Dessiner : `epikodi.ui`
 
 ```js
 // Replace everything this plugin shows in a slot
@@ -107,42 +113,45 @@ epikodi.ui.update("header.left", "temp", { text: "22 °C" });
 epikodi.ui.remove("header.left");
 ```
 
-You can call these at load time and whenever you want (a timer, a network answer,
-a button). When your plugin stops, crashes or is disabled, what it drew disappears.
-At most 30 calls per second.
+Vous pouvez les appeler au chargement et quand vous voulez (un minuteur, une
+réponse réseau, un bouton). Quand votre plugin s'arrête, plante ou est
+désactivé, ce qu'il a dessiné disparaît. 30 appels par seconde au maximum.
 
-### Components
+### Composants
 
-| `type` | Props (all optional unless marked) |
-| ------ | ---------------------------------- |
-| `stack` | `direction` `"row"\|"column"`, `gap` 0-6, `align` `start\|center\|end`, `justify` `start\|center\|end\|between`, `wrap`, `card` (bordered box), `children` |
+| `type` | Props (toutes optionnelles sauf en gras) |
+| ------ | ---------------------------------------- |
+| `stack` | `direction` `"row"\|"column"`, `gap` 0-6, `align` `start\|center\|end`, `justify` `start\|center\|end\|between`, `wrap`, `card` (boîte encadrée), `children` |
 | `text` | **`text`**, `size` `sm\|md\|lg\|xl`, `tone`, `bold` |
-| `icon` | **`name`** (see list), `size`, `tone`, `label` |
-| `image` | **`src`** (an embedded `data:image/png\|jpeg\|webp\|gif\|svg+xml;base64,...`), `alt`, `width` (8-256) |
+| `icon` | **`name`** (voir la liste), `size`, `tone`, `label` |
+| `image` | **`src`** (un `data:image/png\|jpeg\|webp\|gif\|svg+xml;base64,...` intégré), `alt`, `width` (8-256) |
 | `button` | **`label`**, **`action`**, `value`, `icon` |
-| `list` | `columns` 1-4, `label`, **`items`**: up to 20 of `{ title, subtitle?, image?, action, value? }`. Arrow keys move between items (one tab stop), Enter activates |
-| `input` | **`id`**, **`label`**, **`action`**, `placeholder`, `value`. Enter sends the text to `onAction(action, text)` |
-| `progress` | **`value`** 0 to 1, **`label`** |
+| `list` | `columns` 1-4, `label`, **`items`** : jusqu'à 20 `{ title, subtitle?, image?, action, value? }`. Les flèches passent d'un élément à l'autre (un seul arrêt de tabulation), Entrée active |
+| `input` | **`id`**, **`label`**, **`action`**, `placeholder`, `value`. Entrée envoie le texte à `onAction(action, text)` |
+| `progress` | **`value`** de 0 à 1, **`label`** |
 
-Every component also accepts `id` (to target it with `ui.update`) and `label`
-(its accessible name). `tone` is one of `default muted primary success warning danger`:
-colors come from the app theme, there is no free CSS.
+Chaque composant accepte aussi `id` (pour le cibler avec `ui.update`) et
+`label` (son nom accessible). `tone` vaut `default muted primary success
+warning danger` : les couleurs viennent du thème de l'app, il n'y a pas de CSS
+libre.
 
-Icons: `sun cloud-sun cloud cloud-rain cloud-drizzle cloud-snow cloud-lightning cloud-fog moon wind
+Icônes : `sun cloud-sun cloud cloud-rain cloud-drizzle cloud-snow cloud-lightning cloud-fog moon wind
 thermometer droplets clock timer calendar music film tv play pause star heart bell wifi wifi-off
 volume info warning check x refresh settings`.
 
-Accessibility: an `icon` without `label` is decoration and hidden from screen readers;
-give a `label` when it carries information (an icon must never be the only way to
-know something). Give every `image` an `alt`. Buttons are real buttons, focusable with the keyboard.
+Accessibilité : une `icon` sans `label` est décorative et cachée aux lecteurs
+d'écran ; donnez un `label` quand elle porte une information (une icône ne
+doit jamais être le seul moyen de savoir quelque chose). Donnez un `alt` à
+chaque `image`. Les boutons sont de vrais boutons, accessibles au clavier.
 
-Anything that does not fit (unknown type, bad value, remote image, too deep, more than
-80 components, texts cut at 300 characters) is **dropped**, not displayed. A `ui.update`
-with an invalid patch is **refused** (an error), the node is not removed.
+Tout ce qui ne rentre pas dans le cadre (type inconnu, valeur invalide, image
+distante, trop profond, plus de 80 composants, textes coupés à 300
+caractères) est **ignoré**, pas affiché. Un `ui.update` avec un patch invalide
+est **refusé** (une erreur), le nœud n'est pas supprimé.
 
-## Hooks and other API
+## Hooks et autres API
 
-Register hooks once, at load time:
+Enregistrez les hooks une fois, au chargement :
 
 ```js
 epikodi.register({
@@ -154,24 +163,26 @@ epikodi.register({
 });
 ```
 
-| API (called by the plugin) | Needs | Notes |
-| -------------------------- | ----- | ----- |
-| `epikodi.fetchJson(url)` | `network` | https, allowed host, public addresses only, **no redirects**, 2 MB max (cut while downloading), HTTP errors throw |
-| `epikodi.fetchImage(url)` | `network` | same rules, image/png, jpeg, webp or gif (no SVG), 300 KB max; returns a `data:` URI to use in `ui` or in a result |
-| `epikodi.storage.get(key)` / `set(key, value)` / `remove(key)` | `storage` | text values, see *Resource limits* |
-| `epikodi.library.query({ kind?, text?, limit? })` | `library.read` | max 50 items `{ id, title, kind, year }` |
+| API (appelée par le plugin) | Demande | Notes |
+| --------------------------- | ------- | ----- |
+| `epikodi.fetchJson(url)` | `network` | https, hôte autorisé, adresses publiques seulement, **pas de redirection**, 2 Mo max (coupé pendant le téléchargement), les erreurs HTTP lèvent une exception |
+| `epikodi.fetchImage(url)` | `network` | mêmes règles, image/png, jpeg, webp ou gif (pas de SVG), 300 Ko max ; renvoie une URI `data:` à utiliser dans `ui` ou dans un résultat |
+| `epikodi.storage.get(key)` / `set(key, value)` / `remove(key)` | `storage` | valeurs texte, voir *Limites de ressources* |
+| `epikodi.library.query({ kind?, text?, limit? })` | `library.read` | 50 éléments max `{ id, title, kind, year }` |
 | `epikodi.player.pause()` / `resume()` / `stop()` / `seek(seconds)` | `playback.control` | |
-| `epikodi.player.state()` | `playback.events` | `{ status, title, position }`, never the stream address |
-| `epikodi.settings.get()` | `settings` | manifest defaults overridden by the user's values |
+| `epikodi.player.state()` | `playback.events` | `{ status, title, position }`, jamais l'adresse du flux |
+| `epikodi.settings.get()` | `settings` | valeurs par défaut du manifest, remplacées par celles de l'utilisateur |
 
-`setTimeout` and `setInterval` work (that is how a plugin refreshes itself), with the limits above.
-`fetch`, `XMLHttpRequest`, `WebSocket`, `importScripts`, `indexedDB` and the
-other direct I/O APIs do not exist inside the worker. Your code runs in its own
-scope: you can name your variables as you like.
+`setTimeout` et `setInterval` fonctionnent (c'est ainsi qu'un plugin se
+rafraîchit), dans les limites décrites plus bas. `fetch`, `XMLHttpRequest`, `WebSocket`, `importScripts`,
+`indexedDB` et les autres API d'E/S directes n'existent pas dans le worker.
+Votre code tourne dans sa propre portée : nommez vos variables comme vous
+voulez.
 
-## Themes
+## Thèmes
 
-A theme is a package with **only a manifest** (no `main.js`, no permission, no slot, no network):
+Un thème est un paquet qui ne contient **qu'un manifest** (pas de `main.js`,
+pas de permission, pas de slot, pas de réseau) :
 
 ```json
 {
@@ -186,36 +197,43 @@ A theme is a package with **only a manifest** (no `main.js`, no permission, no s
 }
 ```
 
-- `font`: `sans`, `serif`, `mono` or `rounded` (system fonts, nothing is downloaded).
-- `scale`: text size multiplier, 0.9 to 1.6.
-- `homeLayout`: `grid` (2 columns), `list` (1) or `wide` (3).
-- `colors`: all nine, `#rgb` or `#rrggbb` only.
-- **Readability is checked at install time** (WCAG 2.2 AA): text over its background needs 4.5:1,
-  buttons and accents 3:1. A theme below that is refused with the measured ratio.
+- `font` : `sans`, `serif`, `mono` ou `rounded` (polices système, rien n'est téléchargé).
+- `scale` : multiplicateur de la taille du texte, de 0,9 à 1,6.
+- `homeLayout` : `grid` (2 colonnes), `list` (1) ou `wide` (3).
+- `colors` : les neuf, en `#rgb` ou `#rrggbb` uniquement.
+- **La lisibilité est vérifiée à l'installation** (WCAG 2.2 AA) : le texte
+  sur son fond demande un contraste de 4,5:1, les boutons et accents 3:1. Un
+  thème en dessous est refusé, avec le ratio mesuré.
 
-The user switches theme in *Thèmes*; it applies immediately (CSS variables) and is remembered.
-Two themes ship in `plugins/`: `theme-salon-sombre` and `theme-clair-contraste`.
+L'utilisateur change de thème dans *Thèmes* ; il s'applique immédiatement
+(variables CSS) et est mémorisé. Deux thèmes sont livrés dans `plugins/` :
+`theme-salon-sombre` et `theme-clair-contraste`.
 
-## Library and player services
+## Services de bibliothèque et de lecture
 
-`library.read`, `playback.*` and `onPlaybackEvent` go through two interfaces in
-`desktop/src/plugins/services.ts` (`LibraryService`, `PlayerService`). Today they have an
-**in-memory implementation** that keeps the state and sends the events but plays nothing.
-When the real library and the real player (libmpv…) exist, implement the same two interfaces and
-call `setServices({ library, player })`: no plugin changes. Contract to respect: update the state
-**before** emitting the event.
+`library.read`, `playback.*` et `onPlaybackEvent` passent par deux interfaces
+dans `desktop/src/plugins/services.ts` (`LibraryService`, `PlayerService`).
+Aujourd'hui, elles ont une **implémentation en mémoire** qui garde l'état et
+envoie les événements, mais ne lit rien. Quand la vraie bibliothèque et le
+vrai lecteur (libmpv…) existeront, implémentez les deux mêmes interfaces et
+appelez `setServices({ library, player })` : aucun plugin ne change. Contrat à
+respecter : mettre l'état à jour **avant** d'émettre l'événement.
 
-## Local catalog
+## Catalogue local
 
-*Parcourir un catalogue…* lets the user pick a folder of `.epkg` files (for example
-`plugins/dist/`). The app lists them (name, version, type, description; invalid packages are
-not offered) and installs the chosen one, with the same permission step as a file install.
+*Parcourir un catalogue…* permet à l'utilisateur de choisir un dossier de
+fichiers `.epkg` (par exemple `plugins/dist/`). L'app les liste (nom,
+version, type, description ; les paquets invalides ne sont pas proposés) et
+installe celui choisi, avec la même étape de permissions qu'une installation
+depuis un fichier.
 
-## Editor help: types
+## Aide de l'éditeur : les types
 
-`plugins/epikodi.d.ts` describes everything a plugin can call (`epikodi.ui.set`, the components, the hooks,
-the permissions each call needs). Start `main.js` with `// @ts-check` and your editor (VS Code, WebStorm...)
-checks your calls and autocompletes; `plugins/jsconfig.json` already enables it for every plugin folder.
+`plugins/epikodi.d.ts` décrit tout ce qu'un plugin peut appeler
+(`epikodi.ui.set`, les composants, les hooks, la permission que demande chaque
+appel). Commencez `main.js` par `// @ts-check` : votre éditeur (VS Code,
+WebStorm…) vérifie vos appels et les complète. `plugins/jsconfig.json`
+s'applique déjà à chaque dossier de plugin.
 
 ```js
 // @ts-check
@@ -224,29 +242,32 @@ epikodi.ui.set("lockscreen", { type: "text", text: "x" });   // error: not a slo
 epikodi.ui.set("home.main", { type: "icon", name: "skull" }); // error: unknown icon
 ```
 
-One thing to know: a component built **apart** loses its literal types (`type: "button"` becomes `string`).
-Annotate it:
+À savoir : un composant construit **à part** perd ses types littéraux
+(`type: "button"` devient `string`). Annotez-le :
 
 ```js
 /** @type {UINode[]} */
 const controls = [{ type: "button", label: "Go", action: "go" }];
 ```
 
-A test compiles every plugin of this repository against the file, and checks that its lists (slots,
-icons, tones) match the app, so the types cannot silently go out of date.
+Un test vérifie avec ce fichier les plugins du dépôt qui portent
+`// @ts-check`, et que ses listes (slots, icônes, couleurs) correspondent à
+l'app : les types ne peuvent pas devenir obsolètes en silence.
 
-## Tutorial: from zero to a working plugin
+## Tutoriel : de zéro à un plugin qui marche
 
-You need the repository cloned and `just install` done (see the main README). No other tool.
+Il faut le dépôt cloné et `just install` lancé (voir le README principal).
+Aucun autre outil.
 
-1. **Create it** from a template (`widget`, `source`, `metadata` or `theme`):
+1. **Créez-le** à partir d'un modèle (`widget`, `source`, `metadata` ou `theme`) :
 
    ```bash
    just plugin-new hello widget
    ```
 
-   This creates `plugins/hello/manifest.json` and `main.js`. The widget template draws a card with a
-   button, reads a setting, and updates one component when the button is pressed:
+   Cela crée `plugins/hello/manifest.json` et `main.js`. Le modèle de widget
+   dessine une carte avec un bouton, lit un réglage et met à jour un composant
+   quand on appuie sur le bouton :
 
    ```js
    // plugins/hello/main.js (generated, abridged)
@@ -269,174 +290,225 @@ You need the repository cloned and `just install` done (see the main README). No
    draw();
    ```
 
-2. **Edit** `manifest.json`: your `id` (for example `fr.myteam.hello`), the `description`, and the
-   permissions your code really uses (the user sees them, and everything else is refused).
-3. **Check it**: `just plugins-check` validates the manifest, the code and the types, with the same
-   rules the app applies when it starts the plugin.
-4. **Pack it**: `just plugins-pack` writes `plugins/dist/hello.epkg` (and `SHA256SUMS`).
-5. **Install it** in the app: *Installer une extension…* (or *Parcourir un catalogue…* and pick
-   `plugins/dist`), accept the permissions. The card appears. Click the button: only the text changes.
-   *Réglages* changes `name` without a restart.
-6. **Change it and try again**: edit, `just plugins-pack`, install the new file. Only your plugin
-   restarts (raise the `version` to see the update flow).
+2. **Modifiez** `manifest.json` : votre `id` (par exemple `fr.myteam.hello`),
+   la `description`, et les permissions dont votre code se sert vraiment
+   (l'utilisateur les voit, et tout le reste est refusé).
+3. **Vérifiez-le** : `just plugins-check` valide le manifest, le code et les
+   types, avec les règles que l'app applique au démarrage du plugin.
+4. **Empaquetez-le** : `just plugins-pack` écrit `plugins/dist/hello.epkg` (et
+   `SHA256SUMS`).
+5. **Installez-le** dans l'app : *Installer une extension…* (ou *Parcourir un
+   catalogue…* et choisissez `plugins/dist`), puis acceptez les permissions. La
+   carte apparaît. Cliquez sur le bouton : seul le texte change. *Réglages*
+   change `name` sans redémarrage.
+6. **Changez-le et recommencez** : modifiez, `just plugins-pack`, installez le
+   nouveau fichier. Seul votre plugin redémarre (augmentez la `version` pour
+   voir le déroulement d'une mise à jour).
 
-The other templates: a `source` plugin answers `search(query)` with playable, **licensed** contents, a
-`metadata` plugin answers `getMetadata(...)` or `null`, a `theme` is a manifest with colors (no code).
-`plugins/meteo` (icon top-left + card + offline cache), `plugins/horloge` (updates one node) and
-`plugins/source-archive` are complete examples.
+Les autres modèles : un plugin `source` répond à `search(query)` avec des
+contenus lisibles et **sous licence**, un plugin `metadata` répond à
+`getMetadata(...)` ou `null`, un `theme` est un manifest avec des couleurs (pas
+de code). `plugins/meteo` (icône en haut à gauche + carte + cache hors ligne),
+`plugins/horloge` (met à jour un seul nœud) et `plugins/source-archive` sont
+des exemples complets.
 
-## Lifecycle
+## Cycle de vie
 
-| Action | What happens |
-| ------ | ------------ |
-| Install | the zip is checked, unzipped into `<app data>/plugins/<id>`, **not run** |
-| Accept | the accepted permissions and hosts are saved; the plugin starts |
-| Disable | the consent is withdrawn and the worker is terminated |
-| Theme | no consent, nothing runs: *Utiliser* applies it, uninstalling the active one restores the default |
-| Update | install the new `.epkg`; see the rule above. Only this plugin restarts |
-| Uninstall | worker stopped, folder, consent, settings and stored data deleted |
+| Action | Ce qui se passe |
+| ------ | --------------- |
+| Installer | le zip est vérifié, décompressé dans `<app data>/plugins/<id>`, **pas lancé** |
+| Accepter | les permissions et hôtes acceptés sont enregistrés ; le plugin démarre |
+| Désactiver | le consentement est retiré et le worker est arrêté |
+| Thème | pas de consentement, rien ne tourne : *Utiliser* l'applique, désinstaller le thème actif rétablit celui par défaut |
+| Mettre à jour | installer le nouveau `.epkg` ; voir la règle plus haut. Seul ce plugin redémarre |
+| Désinstaller | worker arrêté ; dossier, consentement, réglages et données stockées supprimés |
 
-The app pings every plugin every 2 s. A plugin that misses 3 pings in a row (a
-`while (true) {}` anywhere in its code, even when nobody called it) gets its worker
-terminated and its UI erased; the app keeps running and shows a message. The ping count
-does not depend on the clock, so a sleeping laptop kills nothing. Enabling, disabling, updating or removing a plugin touches **only that plugin**: the others keep
-running, with their UI and their state, and are never reloaded. A plugin that crashed is not
-restarted by an unrelated change; activating it again, or installing a new version, retries it.
-A hook that takes more
-than **10 s** (a slow network, say) only fails that call: the plugin keeps running.
+L'app envoie un ping à chaque plugin toutes les 2 s. Un plugin qui manque 3
+pings d'affilée (un `while (true) {}` n'importe où dans son code, même quand
+personne ne l'appelle) voit son worker arrêté et son interface effacée ; l'app
+continue de tourner et affiche un message. Le compte des pings ne dépend pas
+de l'horloge : un portable en veille ne tue rien. Activer, désactiver, mettre à
+jour ou retirer un plugin ne touche **que ce plugin** : les autres continuent
+de tourner, avec leur interface et leur état, sans être rechargés. Un plugin
+qui a planté n'est pas relancé par un changement sans rapport ; l'activer de
+nouveau, ou installer une nouvelle version, le relance. Un hook qui prend plus de
+**10 s** (un réseau lent, par exemple) fait seulement échouer cet appel : le
+plugin continue de tourner.
 
-## Publishing a plugin
+## Publier un plugin
 
-A plugin is distributed as its `.epkg` file (a zip). Publishing means: make sure it is correct, give it a
-version, and put the file where users can find it.
+Un plugin se distribue sous forme de fichier `.epkg` (un zip). Le publier,
+c'est vérifier qu'il est correct, lui donner une version et mettre le fichier
+là où les utilisateurs le trouvent.
 
-**Before you publish**
+**Avant de publier**
 
-1. `just plugins-check` passes (manifest, code, types).
-2. The manifest asks for **only** the permissions, hosts and slots the code uses. Fewer permissions
-   means a shorter consent screen and fewer reasons to be refused.
-3. Contents are **legal**: a `source` plugin gives a `license` for every result, and never links to
-   pirated contents. Respect the terms of the APIs you call and give the attribution they ask for
-   (`credit` in a result). Do not copy the name, logo or interface of another product.
-4. `description`, `author` and a real `version` are filled in. Versions follow
-   [semantic versioning](https://semver.org): `MAJOR.MINOR.PATCH`. `just plugins-pack` refuses anything else.
-5. No secret in the code (an API key in `main.js` is readable by anyone who installs the plugin).
+1. `just plugins-check` passe (manifest, code, types).
+2. Le manifest ne demande **que** les permissions, hôtes et slots dont le code
+   se sert. Moins de permissions, c'est un écran de consentement plus court et
+   moins de raisons de refuser.
+3. Les contenus sont **légaux** : un plugin `source` donne une `license` pour
+   chaque résultat et ne renvoie jamais vers des contenus piratés. Respectez
+   les conditions des API appelées et citez-les comme elles le demandent
+   (`credit` dans un résultat). Ne copiez ni le nom, ni le logo, ni
+   l'interface d'un autre produit.
+4. `description`, `author` et une vraie `version` sont remplis. Les versions
+   suivent le [versionnage sémantique](https://semver.org/lang/fr/) :
+   `MAJEURE.MINEURE.CORRECTIF`. `just plugins-pack` refuse le reste.
+5. Aucun secret dans le code (une clé d'API dans `main.js` est lisible par
+   tous ceux qui installent le plugin).
 
-**Versions and updates**
+**Versions et mises à jour**
 
-- The `id` never changes; the `version` goes up at each release. Installing a `.epkg` with the same
-  `id` is an update, and only that plugin restarts.
-- Same permissions, hosts and slots: the update starts at once. A **new** permission, host or slot: the
-  plugin stays stopped until the user accepts again. Avoid adding permissions in a patch release.
-- A change in a plugin that was stopped because it crashed gives it another chance.
+- L'`id` ne change jamais ; la `version` augmente à chaque publication.
+  Installer un `.epkg` avec le même `id` est une mise à jour, et seul ce plugin
+  redémarre.
+- Mêmes permissions, hôtes et slots : la mise à jour démarre aussitôt. Une
+  permission, un hôte ou un slot **nouveau** : le plugin reste arrêté jusqu'à
+  ce que l'utilisateur accepte de nouveau. Évitez d'ajouter des permissions
+  dans un correctif.
+- Mettre à jour un plugin arrêté parce qu'il avait planté lui redonne une chance.
 
-**Where to put the file**
+**Où mettre le fichier**
 
-- Attach `hello.epkg` to a GitHub Release (or any download page) with the `SHA256SUMS` line of the
-  package, so users can check it: `sha256sum hello.epkg`.
-- For a group of users (a school, a family), put the `.epkg` files in a shared folder: they choose it in
-  *Parcourir un catalogue…* and install from the list (version and description are shown, an invalid
-  package is not offered).
-- To ship a plugin **with the project**, put its folder in `plugins/`: it is checked and packed with the
-  others, and its tests run in the CI.
+- Joignez `hello.epkg` à une release GitHub (ou à toute page de
+  téléchargement) avec la ligne du paquet dans `SHA256SUMS`, pour que les
+  utilisateurs puissent le vérifier : `sha256sum hello.epkg`.
+- Pour un groupe d'utilisateurs (une école, une famille), mettez les `.epkg`
+  dans un dossier partagé : ils le choisissent dans *Parcourir un catalogue…*
+  et installent depuis la liste (la version et la description sont affichées,
+  un paquet invalide n'est pas proposé).
+- Pour livrer un plugin **avec le projet**, mettez son dossier dans `plugins/` :
+  il est vérifié et empaqueté avec les autres, et ses tests tournent dans la CI.
 
-**Uninstalling** removes the plugin, its consent, its settings and its stored data.
+**Désinstaller** retire le plugin, son consentement, ses réglages et ses
+données stockées.
 
-## Plugins shipped in `plugins/`
+## Plugins livrés dans `plugins/`
 
-| Folder | Type | What it shows |
-| ------ | ---- | ------------- |
-| `source-archive` | source | films under a Creative Commons or public domain license, from archive.org |
-| `metadata-wikipedia` | metadata | summary and poster from Wikipedia (no API key) |
-| `veille` | widget (service) | sleep timer: reads the playback events, pauses the player |
-| `meteo`, `horloge` | widget | icon + card, and a minimal clock |
-| `theme-salon-sombre`, `theme-clair-contraste` | theme | two complete, swappable looks |
+| Dossier | Type | Ce qu'il affiche |
+| ------- | ---- | ---------------- |
+| `source-archive` | source | des films sous licence Creative Commons ou du domaine public, depuis archive.org |
+| `metadata-wikipedia` | metadata | résumé et affiche depuis Wikipédia (sans clé d'API) |
+| `veille` | widget (service) | minuteur de mise en veille : lit les événements de lecture, met le lecteur en pause |
+| `meteo`, `horloge` | widget | icône + carte, et une horloge minimale |
+| `theme-salon-sombre`, `theme-clair-contraste` | theme | deux apparences complètes et interchangeables |
 
-The calls to archive.org and Wikipedia are covered by tests with recorded-style fixtures; they
-were **not run against the live services** from the development environment, so check them once by hand.
+Les appels à archive.org et Wikipédia sont couverts par des tests avec des
+fixtures de type enregistrement ; ils n'ont **pas été lancés contre les vrais
+services** depuis l'environnement de développement : vérifiez-les une fois à
+la main.
 
-## Try the safety net
+## Tester le filet de sécurité
 
-`just plugins-pack` also builds plugins that misbehave on purpose:
+`just plugins-pack` construit aussi des plugins qui se comportent mal exprès :
 
-- `test-evil-loop`: freezes forever at load. Expect a "ne répond plus (gelée)" message after ~8 s.
-- `test-evil-net`: calls a host it did not declare. Expect "Refused as expected".
-- `test-evil-ui`: draws outside its slot, injects HTML, loads a remote image. Expect one card with 3
-  plain-text lines, nothing in the header, no image.
+- `test-evil-loop` : se fige pour toujours au chargement. Attendez-vous à un
+  message « ne répond plus (gelée) » après ~8 s.
+- `test-evil-net` : appelle un hôte qu'il n'a pas déclaré. Attendez-vous à
+  « Refused as expected ».
+- `test-evil-ui` : dessine hors de son slot, injecte du HTML, charge une image
+  distante. Attendez-vous à une carte avec 3 lignes de texte brut, rien dans
+  l'en-tête, aucune image.
 
-## Security model
+## Modèle de sécurité
 
-What a plugin is: untrusted code written by anyone. It runs in a Web Worker (no DOM, no Tauri
-IPC) and can only talk to the app through `epikodi`. The layers, from the strongest:
+Un plugin est du code non fiable, écrit par n'importe qui. Il tourne dans un
+Web Worker (pas de DOM, pas d'IPC Tauri) et ne parle à l'app qu'à travers
+`epikodi`. Les couches, de la plus forte à la plus faible :
 
-1. **CSP** (`tauri.conf.json`): `connect-src` has no external host, `script-src 'self'` forbids
-   `eval`, `new Function` and remote scripts, `img-src` has no remote host. A blob Worker inherits it,
-   so even a plugin that found `fetch` cannot send data out. *This is configuration, so
-   `security-config.test.ts` fails if someone loosens it.*
-2. **One network door, in Rust** (`plugin_fetch`): the webview has **no HTTP permission at all**.
-   A plugin request is checked in Rust with its own copy of the consent: the user granted
-   `network`; https only; the host is in the installed manifest **and** was accepted; it is a DNS
-   name (no IP address, no `localhost`, `.local`, `.internal`); **every address it resolves to is
-   public** (your NAS, router, `localhost` are refused: SSRF) and Rust connects to the address it
-   checked (no second lookup: DNS rebinding); no redirect; 10 s; the body is cut at the size
-   limit **while downloading** (2 MB text, 300 KB image).
-3. **Consent kept by Rust** (`sync_grants`): at every reload the app tells Rust exactly what is
-   accepted now, and Rust forgets everything else. If Rust cannot record it, nothing starts.
-4. **Broker** (`Plugin.ts`): every request is checked against the accepted permissions, hosts and
-   slots, and against the resource limits below. Unknown methods are refused, even if a plugin
-   forges the message by hand.
-5. **Sandbox** (`sandbox.ts`): the I/O APIs are removed from the worker **and from every prototype
-   above it**, timers are bounded, and code containing `import()` or `import.meta` is refused when
-   the plugin starts (it is syntax, it cannot be removed, and it loads remote code).
-6. **Answers are validated** (`hooks.ts`, `theme.ts`, `ui/nodes.ts`): a source result needs a license
-   and a stream on a declared host, a theme must be readable, images must be embedded (no remote
-   URL), components come from a fixed vocabulary (no HTML, no CSS).
-7. **Install** (`store.rs`): the manifest is validated before anything is written; only
-   `manifest.json`, `main.js` and `icon.png` are extracted, each capped at 5 MB; no `../` paths; the
-   old version is replaced only once the new one is fully written.
+1. **CSP** (`tauri.conf.json`) : `connect-src` n'a aucun hôte externe,
+   `script-src 'self'` interdit `eval`, `new Function` et les scripts distants,
+   `img-src` n'a aucun hôte distant. Un Worker blob en hérite : même un plugin
+   qui trouverait `fetch` ne peut rien envoyer dehors. *C'est de la
+   configuration : `security-config.test.ts` échoue si quelqu'un l'assouplit.*
+2. **Une seule porte vers le réseau, en Rust** (`plugin_fetch`) : la webview
+   n'a **aucune permission HTTP**. Une requête de plugin est vérifiée en Rust
+   avec sa propre copie du consentement :
+   - l'utilisateur a accordé `network`, et l'adresse est en https ;
+   - l'hôte est dans le manifest installé **et** a été accepté ;
+   - c'est un nom DNS (pas d'adresse IP, pas de `localhost`, `.local` ni
+     `.internal`) ;
+   - **chaque adresse obtenue est publique** (votre NAS, votre routeur et
+     `localhost` sont refusés : SSRF), et Rust se connecte à l'adresse qu'il a
+     vérifiée (pas de seconde résolution : DNS rebinding) ;
+   - pas de redirection, 10 s au maximum, et le corps est coupé à la limite de
+     taille **pendant le téléchargement** (2 Mo de texte, 300 Ko d'image).
+3. **Consentement gardé par Rust** (`sync_grants`) : à chaque rechargement,
+   l'app dit à Rust exactement ce qui est accepté, et Rust oublie tout le
+   reste. Si Rust ne peut pas l'enregistrer, rien ne démarre.
+4. **Broker** (`Plugin.ts`) : chaque requête est vérifiée contre les
+   permissions, hôtes et slots acceptés, et contre les limites de ressources
+   ci-dessous. Les méthodes inconnues sont refusées, même si un plugin forge le
+   message à la main.
+5. **Sandbox** (`sandbox.ts`) : les API d'E/S sont retirées du worker **et de
+   chaque prototype au-dessus de lui**, les minuteurs sont bornés, et un code
+   qui contient `import()` ou `import.meta` est refusé au démarrage du plugin
+   (c'est de la syntaxe : impossible à retirer, et cela charge du code distant).
+6. **Les réponses sont validées** (`hooks.ts`, `theme.ts`, `ui/nodes.ts`) : un
+   résultat de source demande une licence et un flux sur un hôte déclaré, un
+   thème doit être lisible, les images doivent être intégrées (pas d'URL
+   distante), les composants viennent d'un vocabulaire fixe (pas de HTML, pas
+   de CSS).
+7. **Installation** (`store.rs`) : le manifest est validé avant toute
+   écriture ; seuls `manifest.json`, `main.js` et `icon.png` sont extraits,
+   5 Mo max chacun ; pas de chemins `../` ; l'ancienne version n'est remplacée
+   qu'une fois la nouvelle entièrement écrite.
 
-### Resource limits
+### Limites de ressources
 
-| Resource | Limit | When exceeded |
-| -------- | ----- | ------------- |
-| Frozen plugin (infinite loop) | 3 missed pings of 2 s | worker terminated, user told |
-| Requests to the broker | 100 per second | worker terminated, user told |
-| UI updates | 30 per second | the call fails |
-| Requests in flight on the network | 6 | the call fails |
-| Network answer | 2 MB text, 300 KB image, 10 s | the call fails (cut while downloading) |
-| Stored data | 100 keys, 1 000 000 characters in total, 100 000 per value, 64 per key name | the write fails |
-| Timers | 20 intervals (min 250 ms), 200 pending timeouts, no string timers | the call fails |
-| UI tree | 80 components, depth 6, 20 list items | the extra is dropped |
-| Package | 5 MB per file | install refused |
+| Ressource | Limite | En cas de dépassement |
+| --------- | ------ | --------------------- |
+| Plugin figé (boucle infinie) | 3 pings manqués, un toutes les 2 s | worker arrêté, utilisateur prévenu |
+| Requêtes au broker | 100 par seconde | worker arrêté, utilisateur prévenu |
+| Mises à jour de l'interface | 30 par seconde | l'appel échoue |
+| Requêtes réseau en cours | 6 | l'appel échoue |
+| Réponse réseau | 2 Mo de texte, 300 Ko d'image, 10 s | l'appel échoue (coupé pendant le téléchargement) |
+| Données stockées | 100 clés, 1 000 000 caractères au total, 100 000 par valeur, 64 par nom de clé | l'écriture échoue |
+| Minuteurs | 20 intervalles (250 ms min), 200 timeouts en attente, pas de minuteur sous forme de texte | l'appel échoue |
+| Arbre d'interface | 80 composants, profondeur 6, 20 éléments de liste | le surplus est ignoré |
+| Paquet | 5 Mo par fichier | installation refusée |
 
-### Measured, not assumed
+### Mesuré, pas supposé
 
-`docs/plugins/sandbox-probe/` runs about twenty-five attacks from a hostile plugin inside a real Worker,
-with a spy server that records every request that gets out. It is a manual tool (see its README), run in
-**Chromium** (the engine of WebView2 on Windows) and in **WebKitGTK 2.52.6** (the engine of Tauri on Linux):
+[`docs/plugins/sandbox-probe/`](./sandbox-probe/README.md) lance environ
+vingt-cinq attaques depuis un plugin hostile dans un vrai Worker, avec un
+serveur espion qui enregistre chaque requête sortie. C'est un outil manuel,
+lancé dans **Chromium** (le moteur de WebView2 sous Windows) et dans
+**WebKitGTK 2.52.6** (le moteur de Tauri sous Linux) :
 
-| Configuration | What reached the spy server (Chromium and WebKitGTK alike) |
-| ------------- | ---------------------------------------------------------- |
-| sandbox + Tauri CSP | nothing; `eval`, `new Function` and `import()` are blocked inside the Worker, so the CSP **does** apply to blob Workers in both engines |
-| sandbox only, no CSP | `import()` (hence the syntax check at start-up) |
-| first version of the sandbox, no CSP | `fetch` through `Object.getPrototypeOf(self)`, and `import()` |
+| Configuration | Ce qui a atteint le serveur espion (Chromium comme WebKitGTK) |
+| ------------- | ------------------------------------------------------------- |
+| sandbox + CSP de Tauri | rien ; `eval`, `new Function` et `import()` sont bloqués dans le Worker : la CSP **s'applique** donc aux Workers blob dans les deux moteurs |
+| sandbox seule, sans CSP | `import()` (d'où la vérification de syntaxe au démarrage) |
+| première version de la sandbox, sans CSP | `fetch` par `Object.getPrototypeOf(self)`, et `import()` |
 
-The first line is what matters: the CSP is the barrier, the sandbox and the broker are defence in depth.
-The whole app was also loaded in WebKitGTK with the real CSP: Workers start, plugins draw in their slots,
-the only network access is `plugin_fetch`, themes switch at runtime and the choice survives a restart.
-The network door itself (`fetch.rs`) was run against real HTTPS servers.
+La première ligne est celle qui compte : la CSP est la barrière, la sandbox et
+le broker sont de la défense en profondeur. L'app entière a aussi été chargée
+dans WebKitGTK avec la vraie CSP : les Workers démarrent, les plugins dessinent
+dans leurs slots, le seul accès réseau est `plugin_fetch`, les thèmes changent
+à chaud et le choix survit à un redémarrage. La porte réseau elle-même
+(`fetch.rs`) a été essayée contre de vrais serveurs HTTPS.
 
-### Known limits
+### Limites connues
 
-- **Memory is not capped.** A Worker can be stopped when it freezes or floods, but a plugin that
-  allocates memory slowly (yielding between allocations) is not detected. A hard limit needs an
-  embedded JS engine on the Rust side (for example QuickJS): see `docs/adr/0001-plugin-isolation.md`.
-- A plugin that keeps the CPU busy while yielding often (not blocking) is not detected either.
-- **Not tested on macOS** (WKWebView, close to WebKitGTK but not identical): if the sujet's second
-  system is macOS, run `run.py`-style attacks there once. Windows (WebView2) is covered by the Chromium run.
-- What was measured used a **fake Tauri backend** (the real Rust commands were tested separately);
-  the full app in the real Tauri shell has not been run by the author of this document.
-- The consent lives in `localStorage` (the UI) and is mirrored to Rust. A compromise of the webview
-  itself (not of a plugin) could change it.
-- The library and the player are in-memory placeholders (see *Library and player services*).
-- A plugin cannot add whole screens or menu entries yet, only fill the slots.
+- **La mémoire n'est pas plafonnée.** Un Worker peut être arrêté quand il se
+  fige ou inonde l'app, mais un plugin qui alloue lentement (en rendant la main
+  entre deux allocations) n'est pas détecté. Une vraie limite demanderait un
+  moteur JS embarqué côté Rust (par exemple QuickJS) : voir
+  [ADR 0001](../adr/0001-plugin-isolation.md).
+- Un plugin qui occupe le processeur tout en rendant souvent la main n'est pas
+  détecté non plus.
+- **Pas testé sous macOS** (WKWebView, proche de WebKitGTK mais pas
+  identique) : lancez-y une fois des attaques comme celles de `run.py`. Windows
+  (WebView2) est couvert par l'essai dans Chromium.
+- Les mesures ont utilisé un **faux backend Tauri** (les vraies commandes Rust
+  ont été testées à part) ; l'auteur de ce document n'a pas lancé l'app
+  complète dans la vraie coquille Tauri.
+- Le consentement vit dans `localStorage` (l'interface) et est recopié dans
+  Rust. Une compromission de la webview elle-même (pas d'un plugin) pourrait le
+  changer.
+- La bibliothèque et le lecteur sont des substituts en mémoire (voir
+  *Services de bibliothèque et de lecture*).
+- Un plugin ne peut pas encore ajouter d'écrans entiers ni d'entrées de menu,
+  seulement remplir les slots.

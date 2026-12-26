@@ -1,9 +1,11 @@
-# Sandbox probe
+# Sonde de la sandbox
 
-Tools that run a **hostile plugin** and the **real build** in real browser engines, to measure what the
-isolation really holds. They are manual tools (they need a browser and system packages), not part of the CI.
+Des outils qui lancent un **plugin hostile** et le **vrai build** dans de vrais
+moteurs de navigateur, pour mesurer ce que l'isolation tient réellement. Ce
+sont des outils manuels (ils demandent un navigateur et des paquets système),
+hors de la CI.
 
-Generate the bootstrap that the app injects in every plugin Worker:
+Générez le code d'amorçage que l'app injecte dans le Worker de chaque plugin :
 
 ```bash
 cd desktop && node --experimental-strip-types -e \
@@ -11,11 +13,12 @@ cd desktop && node --experimental-strip-types -e \
 cd ../docs/plugins/sandbox-probe
 ```
 
-| Script | Engine | What it does |
-| ------ | ------ | ------------ |
-| `run.py` | Chromium (WebView2 on Windows) | ~25 attacks from `attacks.js` + a spy server that records every request that gets out. Needs `pip install playwright && playwright install chromium` |
-| `run_webkit.py` | **WebKitGTK** (Tauri on Linux) | same attacks. Needs `apt install xvfb python3-gi gir1.2-webkit2-4.1`, run with `xvfb-run -a python3 run_webkit.py` |
-| `run_app_webkit.py` | **WebKitGTK** | loads `desktop/dist` with the CSP of `tauri.conf.json` and a fake Tauri backend: plugins start, draw in their slots, only `plugin_fetch` reaches the network, themes switch (screenshots `out_*.png`). Also needs `python3-gi-cairo`; build the front first |
+| Script | Moteur | Ce qu'il fait |
+| ------ | ------ | ------------- |
+| `run.py` | Chromium (WebView2 sous Windows) | ~25 attaques de `attacks.js` + un serveur espion qui enregistre chaque requête sortie. Demande `pip install playwright && playwright install chromium` |
+| `run_webkit.py` | **WebKitGTK** (Tauri sous Linux) | les mêmes attaques. Demande `apt install xvfb python3-gi gir1.2-webkit2-4.1` ; se lance avec `xvfb-run -a python3 run_webkit.py` |
+| `run_app_webkit.py` | **WebKitGTK** | charge `desktop/dist` avec la CSP de `tauri.conf.json` et un faux backend Tauri : les plugins démarrent et dessinent dans leurs slots, seul `plugin_fetch` atteint le réseau, les thèmes changent (captures `out_*.png`). Demande aussi `python3-gi-cairo` ; construisez d'abord l'interface |
 
-Expected: no `LEAK` line with the CSP, and `import()` as the only leak without it.
-Last results (Chromium 157, WebKitGTK 2.52.6): see `docs/plugins/README.md`, section *Measured, not assumed*.
+Attendu : aucune ligne `LEAK` avec la CSP, et `import()` comme seule fuite sans
+elle. Derniers résultats (Chromium 157, WebKitGTK 2.52.6) :
+[Mesuré, pas supposé](../README.md#mesuré-pas-supposé).

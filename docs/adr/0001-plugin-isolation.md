@@ -1,40 +1,50 @@
-# ADR 0001: how plugins are isolated
+# ADR 0001 : comment les plugins sont isolés
 
-- Status: accepted (decision log of the project: one file per decision in `docs/adr/`)
-- Context: the brief asks for a plugin system designed by the group, where a faulty or malicious
-  plugin can neither crash the product nor leave its permissions, and where a plugin that crashes,
-  freezes or uses too many resources is stopped and the user is told.
+- Statut : accepté (journal des décisions du projet : un fichier par décision dans `docs/adr/`)
+- Contexte : le sujet demande un système de plugins conçu par le groupe, où un
+  plugin défaillant ou malveillant ne peut ni faire planter le produit ni
+  sortir de ses permissions, et où un plugin qui plante, se fige ou consomme
+  trop de ressources est arrêté et l'utilisateur prévenu.
 
 ## Options
 
-| Option | For | Against |
-| ------ | --- | ------- |
-| A. Run plugins in the main webview (iframe or direct) | simplest | no isolation: a plugin can read the UI and the IPC |
-| B. One Web Worker per plugin + a permission broker | no DOM, no Tauri IPC, killable (`terminate`), same language as the UI | memory cannot be capped; relies on the webview for the network barrier |
-| C. A JS engine embedded in Rust (QuickJS) | hard memory and CPU limits, no webview involved | a lot more work: a bridge for every API, a second runtime to test and package |
-| D. One OS process per plugin | strongest | heavy, hard to package on two OSes |
+| Option | Pour | Contre |
+| ------ | ---- | ------ |
+| A. Lancer les plugins dans la webview principale (iframe ou direct) | le plus simple | aucune isolation : un plugin peut lire l'interface et l'IPC |
+| B. Un Web Worker par plugin + un broker de permissions | pas de DOM, pas d'IPC Tauri, arrêtable (`terminate`), même langage que l'interface | la mémoire ne peut pas être plafonnée ; la barrière réseau dépend de la webview |
+| C. Un moteur JS embarqué dans Rust (QuickJS) | limites strictes de mémoire et de processeur, sans webview | beaucoup plus de travail : un pont pour chaque API, un second runtime à tester et à empaqueter |
+| D. Un processus par plugin | le plus fort | lourd, difficile à empaqueter sur deux systèmes |
 
-## Decision
+## Décision
 
-Option B, plus defence in depth so that the network does not depend on the webview alone:
+Option B, avec une défense en profondeur pour que le réseau ne dépende pas
+seulement de la webview :
 
-- the webview has no HTTP permission; plugins reach the network only through the Rust command
-  `plugin_fetch`, which checks its own copy of the consent (see `docs/plugins/README.md`);
-- a CSP forbids external connections and string evaluation, with a test on the configuration;
-- the UI of a plugin is data (a validated component tree), never HTML.
+- la webview n'a aucune permission HTTP ; les plugins n'atteignent le réseau
+  que par la commande Rust `plugin_fetch`, qui vérifie sa propre copie du
+  consentement (voir [docs/plugins](../plugins/README.md#modèle-de-sécurité)) ;
+- une CSP interdit les connexions externes et l'évaluation de texte, avec un
+  test sur la configuration ;
+- l'interface d'un plugin est une donnée (un arbre de composants validé),
+  jamais du HTML.
 
-## Evidence
+## Preuves
 
-An attack suite run in a real Chromium (`docs/plugins/sandbox-probe/`) showed that the first
-sandbox leaked `fetch` through the prototype chain and `import()` when there was no CSP, and nothing
-with the CSP. Both holes were closed independently of the CSP (prototype cleanup, refusal of
-`import()` at start-up) and the CSP is now guarded by a test.
+Une suite d'attaques lancée dans un vrai Chromium
+([sandbox-probe](../plugins/sandbox-probe/README.md)) a montré que la première
+sandbox laissait passer `fetch` par la chaîne de prototypes et `import()`
+quand il n'y avait pas de CSP, et rien avec la CSP. Les deux trous ont été
+fermés indépendamment de la CSP (nettoyage des prototypes, refus d'`import()`
+au démarrage), et la CSP est maintenant gardée par un test.
 
-## Consequences
+## Conséquences
 
-- A plugin that freezes or floods is stopped (heartbeat counting missed pings, not clock time).
-- Memory and "busy but yielding" CPU are **not** limited. If this matters for the product, move to
-  option C: the broker, the manifest and the Rust commands stay, only `Plugin.ts` changes.
-- The attack suite ran in Chromium and in WebKitGTK 2.52.6 with the same result (the CSP applies to blob
-  Workers in both). macOS (WKWebView) was not tested. The Rust network door and the syntax check do
-  not depend on the webview's CSP handling.
+- Un plugin qui se fige ou inonde l'app est arrêté (le heartbeat compte les
+  pings manqués, pas le temps de l'horloge).
+- La mémoire et le processeur « occupé mais qui rend la main » ne sont **pas**
+  limités. Si cela compte pour le produit, passer à l'option C : le broker, le
+  manifest et les commandes Rust restent, seul `Plugin.ts` change.
+- La suite d'attaques a tourné dans Chromium et dans WebKitGTK 2.52.6 avec le
+  même résultat (la CSP s'applique aux Workers blob dans les deux). macOS
+  (WKWebView) n'a pas été testé. La porte réseau en Rust et la vérification de
+  syntaxe ne dépendent pas de la façon dont la webview traite la CSP.
