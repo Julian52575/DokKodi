@@ -37,8 +37,12 @@ it.each(["pointerDown", "keyDown"] as const)("lets the user turn them off (%s)",
   expect(track.mode).toBe("disabled");
 });
 
-it("has no track without captions", () => {
+it("says when there are no captions, and turns nothing on", () => {
   const { container } = render(<MediaPlayer src="/v" />);
   expect(container.querySelector("video")).toHaveAttribute("src", "/v");
-  expect(container.querySelector("track")).toBeNull();
+  const el = container.querySelector("track")!;
+  expect(el).toHaveAttribute("label", "Aucun sous-titre");
+  expect(el).not.toHaveAttribute("src");
+  expect(el).not.toHaveAttribute("default");
+  expect(track.mode).toBe("disabled");
 });

@@ -77,7 +77,7 @@ it("shows the captions of the media that have some", async () => {
 
   await user.click(screen.getByRole("button", { name: /Gumball 1/ }));
   expect(container.querySelector("video")).toBeInTheDocument();
-  expect(container.querySelector("track")).toBeNull();
+  expect(container.querySelector("track")).not.toHaveAttribute("src");
 });
 
 it("suggests the local dev NAS", async () => {

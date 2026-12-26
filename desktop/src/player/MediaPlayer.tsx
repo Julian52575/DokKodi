@@ -12,7 +12,7 @@ export function MediaPlayer({ src, captions }: Readonly<Props>) {
   useEffect(() => {
     const video = ref.current!;
     const track = video.querySelector("track")?.track;
-    if (!track) return;
+    if (!captions || !track) return;
     const show = () => {
       if (track.mode !== "showing") track.mode = "showing";
     };
@@ -28,7 +28,8 @@ export function MediaPlayer({ src, captions }: Readonly<Props>) {
   return (
     // crossOrigin: a <track> from another origin (the media server) is refused without it.
     <video ref={ref} src={src} crossOrigin="anonymous" controls autoPlay className="w-full rounded-lg bg-black">
-      {captions && <track kind="captions" label="Sous-titres" src={captions} default />}
+      {/* always there, so that the menu says when a media has no captions */}
+      <track kind="captions" label={captions ? "Sous-titres" : "Aucun sous-titre"} src={captions} default={!!captions} />
     </video>
   );
 }
