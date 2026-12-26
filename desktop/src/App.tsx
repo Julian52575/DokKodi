@@ -5,6 +5,7 @@ import { SettingsDialog } from "./plugins/SettingsDialog";
 import { SourcesPanel } from "./plugins/SourcesPanel";
 import { Slot } from "./plugins/ui/Slot";
 import { usePlugins } from "./plugins/usePlugins";
+import { PairingQRCode } from "@/components/PairingQRCode";
 
 // The active theme chooses how many columns the home screen has.
 const HOME_COLUMNS = {
@@ -44,6 +45,7 @@ export default function App() {
         <NowPlaying />
         <SourcesPanel installed={plugins.installed} />
         <PluginsPanel plugins={plugins} />
+        <PairingQRCode />
       </main>
 
       <footer>

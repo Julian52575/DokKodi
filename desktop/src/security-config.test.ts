@@ -36,10 +36,16 @@ describe.each([
   });
 
   it("gives the page no external network (a plugin that found fetch would still be stopped)", () => {
-    const hosts = (d["connect-src"] ?? []).filter((v) => /^(https?|wss?):/.test(v) && !/^(http:\/\/ipc\.localhost|http:\/\/localhost:\d+|ws:\/\/localhost:\d+)$/.test(v));
-    expect(hosts).toEqual([]);
+    const own = /^(http:\/\/ipc\.localhost|http:\/\/localhost:\d+|ws:\/\/localhost:\d+)$/;
+    const hosts = (d["connect-src"] ?? []).filter((v) => /^(https?|wss?):/.test(v) && !own.test(v));
+    // The app's own HTTP servers (docs/desktop/http-api.md): loopback only, on a random port.
+    expect(hosts).toEqual(["http://127.0.0.1:*"]);
     expect(d["connect-src"]).not.toContain("*");
     expect(d["connect-src"]).not.toContain("https:");
+  });
+
+  it("plays media from the app's own server only", () => {
+    expect(d["media-src"]).toEqual(["'self'", "http://127.0.0.1:*"]);
   });
 
   it("loads no remote image (posters are embedded as data: URIs)", () => {

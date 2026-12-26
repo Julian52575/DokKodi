@@ -248,6 +248,7 @@ scripts/apply-governance.sh            applique les réglages du dépôt
 scripts/new_plugin.py                  crée un plugin à partir d'un modèle
 scripts/pack_plugins.py                compresse chaque plugins/<nom>/ en .epkg (+ SHA256SUMS)
 release-please-config.json, .release-please-manifest.json
+docs/desktop/                          serveurs HTTP de l'app desktop : API d'appairage et serveur de médias
 docs/plugins/                          guide du développeur de plugins et modèle de sécurité
 docs/adr/                              décisions d'architecture
 docs/troubleshooting/                  journal des incidents, un sous-dossier par domaine
