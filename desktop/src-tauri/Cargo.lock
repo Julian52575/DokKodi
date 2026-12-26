@@ -790,6 +790,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "dotenvy",
+ "libc",
  "local-ip-address",
  "reqwest 0.13.5",
  "roxmltree",
@@ -806,6 +807,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+ "webkit2gtk",
  "zip",
 ]
 

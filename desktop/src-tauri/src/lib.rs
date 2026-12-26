@@ -1,13 +1,16 @@
 mod api;
 mod core;
 mod plugins;
+mod webview_guard;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    api::config::load_dotenv();
+    webview_guard::set_core_dump_limit();
     tauri::Builder::default()
         .setup(|app| {
             use tauri::Manager;
-            api::config::load_dotenv();
+            webview_guard::exit_when_web_process_dies(app)?;
             api::logging::init(&app.path().app_log_dir()?);
             let api_port = api::config::api_port();
             let media = api::server::bind_media()?;

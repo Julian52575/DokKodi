@@ -1,44 +1,44 @@
 name: Feature
-description: Propose a new capability or an enhancement to an existing one
+description: Proposer une nouvelle fonction ou l'amélioration d'une fonction existante
 title: "[Feature] "
 labels: ["feature", "needs-triage"]
 body:
   - type: checkboxes
     attributes:
-      label: Pre-submit
+      label: Avant d'envoyer
       options:
-        - label: I searched open and closed issues and this is not a duplicate
+        - label: J'ai cherché dans les issues ouvertes et fermées, et ce n'est pas un doublon
           required: true
 
   - type: textarea
     attributes:
-      label: Problem
-      description: What can't you do today, or what is harder than it should be? Describe the need, not the solution.
+      label: Problème
+      description: Qu'est-ce qui est impossible aujourd'hui, ou plus difficile que nécessaire ? Décrivez le besoin, pas la solution.
     validations:
       required: true
 
   - type: textarea
     attributes:
-      label: Proposed solution
-      description: What should change from a user's point of view.
+      label: Solution proposée
+      description: Ce qui doit changer, du point de vue de l'utilisateur.
     validations:
       required: true
 
   - type: textarea
     attributes:
-      label: Alternatives considered
-      description: Other approaches you weighed, and why you set them aside.
+      label: Alternatives envisagées
+      description: Les autres approches étudiées, et pourquoi vous les avez écartées.
     validations:
       required: false
 
   - type: dropdown
     attributes:
-      label: Rough scope
-      description: Best guess.
+      label: Taille estimée
+      description: Votre meilleure estimation.
       options:
-        - Tiny -- minutes
-        - Small -- hours
-        - Medium -- days
-        - Large -- weeks, needs breaking down
+        - Minuscule -- quelques minutes
+        - Petite -- quelques heures
+        - Moyenne -- quelques jours
+        - Grande -- plusieurs semaines, à découper
     validations:
       required: false

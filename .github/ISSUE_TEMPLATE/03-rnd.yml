@@ -1,44 +1,44 @@
 name: R&D
-description: A research spike or open design question to resolve before committing to build work
+description: Une exploration ou une question de conception à trancher avant de lancer le développement
 title: "[R&D] "
 labels: ["research", "needs-triage"]
 body:
   - type: checkboxes
     attributes:
-      label: Pre-submit
+      label: Avant d'envoyer
       options:
-        - label: I searched open and closed issues and this is not a duplicate
+        - label: J'ai cherché dans les issues ouvertes et fermées, et ce n'est pas un doublon
           required: true
 
   - type: textarea
     attributes:
-      label: Question or hypothesis
-      description: What do we need to find out, and why does it matter now?
+      label: Question ou hypothèse
+      description: Que faut-il découvrir, et pourquoi est-ce important maintenant ?
     validations:
       required: true
 
   - type: textarea
     attributes:
-      label: Definition of done
-      description: What settles this -- a decision, a benchmark number, a written recommendation, a throwaway prototype?
+      label: Critère de fin
+      description: Qu'est-ce qui tranche la question -- une décision, un chiffre de benchmark, une recommandation écrite, un prototype jetable ?
     validations:
       required: true
 
   - type: textarea
     attributes:
-      label: Context and constraints
-      description: Prior work, links to related issues, anything that bounds the search.
+      label: Contexte et contraintes
+      description: Travaux existants, liens vers des issues liées, tout ce qui borne la recherche.
     validations:
       required: false
 
   - type: dropdown
     attributes:
-      label: Rough scope
-      description: Best guess to help triage.
+      label: Taille estimée
+      description: Votre meilleure estimation, pour aider au tri.
       options:
-        - Tiny -- minutes
-        - Small -- hours
-        - Medium -- days
-        - Large -- weeks, needs breaking down
+        - Minuscule -- quelques minutes
+        - Petite -- quelques heures
+        - Moyenne -- quelques jours
+        - Grande -- plusieurs semaines, à découper
     validations:
       required: false

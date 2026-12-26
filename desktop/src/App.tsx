@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { PermissionDialog } from "./plugins/PermissionDialog";
 import { NowPlaying } from "./plugins/NowPlaying";
 import { PluginsPanel } from "./plugins/PluginsPanel";
@@ -6,6 +7,7 @@ import { SourcesPanel } from "./plugins/SourcesPanel";
 import { Slot } from "./plugins/ui/Slot";
 import { usePlugins } from "./plugins/usePlugins";
 import { PairingQRCode } from "@/components/PairingQRCode";
+import { VideoPlayer } from "./player/VideoPlayer";
 
 // The active theme chooses how many columns the home screen has.
 const HOME_COLUMNS = {
@@ -14,8 +16,12 @@ const HOME_COLUMNS = {
   wide: "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3",
 };
 
+const SECTIONS = { videos: "Vidéos", extensions: "Extensions et appairage" } as const;
+type Section = keyof typeof SECTIONS;
+
 export default function App() {
   const plugins = usePlugins();
+  const [section, setSection] = useState<Section>("videos");
 
   return (
     <div className="mx-auto flex min-h-screen max-w-4xl flex-col gap-6 p-6">
@@ -38,14 +44,33 @@ export default function App() {
         )}
       </div>
 
+      <nav aria-label="Sections" className="flex gap-2 border-b">
+        {(Object.keys(SECTIONS) as Section[]).map((s) => (
+          <button
+            key={s}
+            aria-current={section === s ? "page" : undefined}
+            className={`-mb-px border-b-2 px-3 py-2 ${section === s ? "border-primary font-medium" : "border-transparent text-muted-foreground"}`}
+            onClick={() => setSection(s)}
+          >
+            {SECTIONS[s]}
+          </button>
+        ))}
+      </nav>
+
+      {/* hidden, not unmounted: the player keeps playing and the panels keep their state across sections */}
       <main className="flex flex-1 flex-col gap-6">
-        <Slot name="home.top" className="flex flex-col gap-3" />
-        <Slot name="home.main" className={HOME_COLUMNS[plugins.activeTheme?.homeLayout ?? "grid"]} />
-        <Slot name="home.bottom" className="flex flex-col gap-3" />
-        <NowPlaying />
-        <SourcesPanel installed={plugins.installed} />
-        <PluginsPanel plugins={plugins} />
-        <PairingQRCode />
+        <div hidden={section !== "videos"} className="flex flex-col gap-6">
+          <Slot name="home.top" className="flex flex-col gap-3" />
+          <Slot name="home.main" className={HOME_COLUMNS[plugins.activeTheme?.homeLayout ?? "grid"]} />
+          <Slot name="home.bottom" className="flex flex-col gap-3" />
+          <VideoPlayer />
+          <NowPlaying />
+          <SourcesPanel installed={plugins.installed} />
+        </div>
+        <div hidden={section !== "extensions"} className="flex flex-col gap-6">
+          <PluginsPanel plugins={plugins} />
+          <PairingQRCode />
+        </div>
       </main>
 
       <footer>

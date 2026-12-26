@@ -1,46 +1,45 @@
 name: Bug
-description: Incorrect behaviour in existing functionality
+description: Un comportement incorrect dans une fonction existante
 title: "[Bug] "
 labels: ["bug", "needs-triage"]
 body:
   - type: checkboxes
     attributes:
-      label: Pre-submit
+      label: Avant d'envoyer
       options:
-        - label: I searched open and closed issues and this is not a duplicate
+        - label: J'ai cherché dans les issues ouvertes et fermées, et ce n'est pas un doublon
           required: true
-        - label: I can reproduce this on the latest `main`
+        - label: Je peux le reproduire sur la dernière version de `main`
           required: true
 
   - type: textarea
     attributes:
-      label: What's wrong
-      description: The incorrect behaviour, in one or two sentences.
+      label: Ce qui ne va pas
+      description: Le comportement incorrect, en une ou deux phrases.
     validations:
       required: true
 
   - type: textarea
     attributes:
-      label: Steps to reproduce
-      description: Numbered, starting from a clean checkout.
+      label: Étapes pour reproduire
+      description: Numérotées, à partir d'un clone propre.
       placeholder: |
         1. nix develop
-        2. just up -d
-        3. curl localhost:8000/api/items
-        4. ...
+        2. just desktop-dev
+        3. ...
     validations:
       required: true
 
   - type: textarea
     attributes:
-      label: Expected vs actual
+      label: Attendu et obtenu
     validations:
       required: true
 
   - type: textarea
     attributes:
-      label: Environment
-      description: ref to find the Flake.nix that built the faulting project:  `git rev-parse HEAD`.
+      label: Environnement
+      description: Le commit dont le flake.nix a construit le projet défaillant (`git rev-parse HEAD`), et votre système.
       render: shell
     validations:
       required: true
@@ -48,7 +47,7 @@ body:
   - type: textarea
     attributes:
       label: Logs
-      description: Relevant output -- `just logs`, a CI run link, a stack trace.
+      description: La sortie utile -- les logs de l'app, un lien vers un run de CI, une stack trace.
       render: shell
     validations:
       required: false

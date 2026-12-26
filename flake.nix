@@ -16,7 +16,15 @@
             (if system == "x86_64-darwin" then null else nixpkgs-unstable.legacyPackages.${system}));
     in
     {
-      devShells = forAllSystems (pkgs: unstable: {
+      devShells = forAllSystems (pkgs: unstable:
+        let
+          gstPlugins = pkgs.lib.optionals pkgs.stdenv.isLinux (with pkgs.gst_all_1; [
+            gst-plugins-base
+            gst-plugins-good
+            gst-plugins-bad
+            gst-libav
+          ]);
+        in {
         default = pkgs.mkShell {
           # Pinned tools first, so they win on PATH over any nixpkgs copy.
           packages = import ./nix/tools.nix { inherit pkgs unstable; } ++ (with pkgs; [
@@ -29,7 +37,11 @@
             librsvg
             glib
             openssl
-          ]);
+          ] ++ gstPlugins);
+
+          # WebKitGTK loads these at runtime to play <video>; without them nothing plays.
+          GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.optionalString pkgs.stdenv.isLinux
+            (pkgs.lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" gstPlugins);
 
           # The Tauri binary links GTK and WebKit dynamically; point the loader
           # at them so `cargo run` works on hosts that are not NixOS.
@@ -43,7 +55,17 @@
               xorg.libXfixes xorg.libXrandr xorg.libxcb
             ]));
 
-          shellHook = ''
+          shellHook = pkgs.lib.optionalString pkgs.stdenv.isLinux ''
+            # --- WSL graphics --------------------------------------------
+            # WSL has no /dev/dri and Nix's WebKit ignores the host's EGL
+            # drivers, so the page process aborts; render with Nix's Mesa on
+            # the CPU (docs/troubleshooting/desktop/wsl-egl.md).
+            if [ -n "''${WSL_DISTRO_NAME:-}" ] || grep -qi microsoft /proc/version 2>/dev/null; then
+              export __EGL_VENDOR_LIBRARY_DIRS=${pkgs.mesa}/share/glvnd/egl_vendor.d
+              export LD_LIBRARY_PATH=${pkgs.libglvnd}/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+              export LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+            fi
+          '' + ''
             # --- .env ----------------------------------------------------
             if [ ! -e .env ] && [ -f .env.example ]; then
               cp .env.example .env && echo "env: created .env from .env.example"
