@@ -235,6 +235,7 @@ cache de GitHub Actions (aucun compte nécessaire).
 ```
 desktop/                               application Tauri : src/ (React), src-tauri/ (Rust)
 mobile/                                application Expo : App.tsx, src/ (React Native + NativeWind)
+plugins/                               sources des plugins (manifest.json + main.js) et epikodi.d.ts (types) ; `just plugin-new`, `just plugins-check`, `just plugins-pack`
 flake.nix, flake.lock, nix/            shell de dev ; un fichier par outil épinglé
 justfile                               commandes du projet
 .env.example                           modèle pour .env
@@ -244,7 +245,11 @@ justfile                               commandes du projet
 .github/ISSUE_TEMPLATE/, PULL_REQUEST_TEMPLATE.md
 .sast/                                 configuration SAST et scripts de rapport
 scripts/apply-governance.sh            applique les réglages du dépôt
+scripts/new_plugin.py                  crée un plugin à partir d'un modèle
+scripts/pack_plugins.py                compresse chaque plugins/<nom>/ en .epkg (+ SHA256SUMS)
 release-please-config.json, .release-please-manifest.json
+docs/plugins/                          guide du développeur de plugins et modèle de sécurité
+docs/adr/                              décisions d'architecture
 docs/troubleshooting/                  journal des incidents, un sous-dossier par domaine
 CONTRIBUTING.md, AGENTS.md
 ```
@@ -256,8 +261,12 @@ CONTRIBUTING.md, AGENTS.md
   **précompilée**, donc `nix develop` ne fait que télécharger. Chaque fichier
   indique comment le mettre à jour. Seules les bibliothèques Linux de Tauri
   viennent de nixpkgs, faute de binaire fourni en amont.
+- **Plugins :** chacun tourne dans son propre Web Worker, derrière un broker de
+  permissions ; voir [docs/plugins](docs/plugins/README.md). Pour les essayer :
+  `just plugins-pack`, puis *Parcourir un catalogue…* dans l'app et choisir le
+  dossier `plugins/dist/`.
 - **Commandes desktop :** les fonctions Rust marquées `#[tauri::command]` dans
-  `desktop/src-tauri/src/lib.rs` sont appelées depuis React avec `invoke`. Voir
+  `desktop/src-tauri/src/lib.rs` (commandes des plugins dans `plugins.rs`) sont appelées depuis React avec `invoke`. Voir
   [calling Rust](https://tauri.app/develop/calling-rust/).
 - **Mobile :** le projet natif `mobile/android` est généré par `expo prebuild`
   et jamais commité ; l'application se configure dans `mobile/app.json`.

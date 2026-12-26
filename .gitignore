@@ -32,3 +32,6 @@ Zone.Identifier
 /nas/assets/**
 !/nas/assets/**/
 !/nas/assets/**/.gitkeep
+
+# Built by `just plugins-pack`.
+/plugins/dist/

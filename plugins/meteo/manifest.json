@@ -1,0 +1,15 @@
+{
+  "id": "fr.monequipe.meteo",
+  "name": "Météo",
+  "version": "2.0.0",
+  "author": "Équipe X",
+  "description": "Affiche la météo : une icône dans l'en-tête et une carte sur l'accueil.",
+  "type": "widget",
+  "main": "main.js",
+  "permissions": ["network", "storage", "settings", "ui"],
+  "network": { "hosts": ["geocoding-api.open-meteo.com", "api.open-meteo.com"] },
+  "slots": ["header.left", "home.main"],
+  "settings": [
+    { "key": "city", "label": "Ville", "type": "text", "default": "Paris" }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "types": [],
+    "allowJs": true,
+    "strict": true,
+    "noEmit": true,
+    "moduleDetection": "force"
+  },
+  "include": ["epikodi.d.ts", "*/main.js"],
+  "exclude": ["dist"]
+}

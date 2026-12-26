@@ -1,0 +1,11 @@
+{
+  "id": "fr.monequipe.source-archive",
+  "name": "Internet Archive (films libres)",
+  "version": "1.0.0",
+  "author": "Équipe X",
+  "description": "Source de films du domaine public ou sous licence Creative Commons, depuis archive.org.",
+  "type": "source",
+  "main": "main.js",
+  "permissions": ["network"],
+  "network": { "hosts": ["archive.org"] }
+}

@@ -24,7 +24,7 @@ export default defineConfig(() => ({
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/main.tsx", "src/vite-env.d.ts", "src/setupTests.ts", "src/**/*.test.{ts,tsx}"],
+      exclude: ["src/main.tsx", "src/vite-env.d.ts", "src/setupTests.ts", "src/test-utils/**", "src/**/*.test.{ts,tsx}"],
       reporter: ["text", "lcov"],
       thresholds: { lines: 90, functions: 90, branches: 80, statements: 90 },
     },

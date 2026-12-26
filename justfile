@@ -39,6 +39,18 @@ desktop-check:
     cd desktop && npm run lint && npm test && npm run build
     cd desktop/src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 
+# Pack every plugin of plugins/ into plugins/dist/<name>.epkg (+ SHA256SUMS)
+plugins-pack:
+    python3 scripts/pack_plugins.py
+
+# Create a plugin from a template: `just plugin-new my-plugin widget` (types: widget, source, metadata, theme)
+plugin-new name type="widget":
+    python3 scripts/new_plugin.py "{{name}}" --type "{{type}}"
+
+# Check every plugin of plugins/: manifest, code and types (the same checks an editor shows)
+plugins-check: _deps
+    cd desktop && npx vitest run src/plugins/repo.test.ts src/plugins/epikodi-types.test.ts
+
 #### Mobile (Expo, Android)
 
 # Start the Expo dev server
