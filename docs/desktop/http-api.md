@@ -33,7 +33,12 @@ WebKitGTK ne lit pas les URL `asset://` et le NAS n'envoie pas d'en-têtes CORS.
 Seules les sources **DLNA/UPnP** sont prises en charge (la plupart des NAS,
 Jellyfin, Plex, minidlna). DLNA passe par HTTP : aucun client SMB ou NFS natif
 n'est nécessaire. Sa limite : une source ne montre que ce que son serveur DLNA
-indexe, donc les sous-titres `.vtt` placés à côté des vidéos ne sont pas listés.
+indexe.
+
+**Sous-titres** : si le serveur DLNA annonce un fichier de sous-titres avec une
+vidéo (SubRip ou WebVTT), le lecteur les affiche. Le serveur de médias convertit
+le SubRip en WebVTT, seul format que lit un `<track>`. minidlna n'annonce que
+`<nom de la vidéo>.srt`, placé à côté de la vidéo : ni `.vtt`, ni `.fr.srt`.
 
 ```mermaid
 sequenceDiagram
@@ -62,12 +67,13 @@ sequenceDiagram
 | `DELETE /sources/{id}` | `204`, ou `404 unknown_source`. |
 | `GET /sources/{id}/media` | `[Media]` : parcourt de nouveau la source, pour que les nouveaux fichiers du NAS apparaissent. |
 | `GET /sources/{id}/media/{mediaId}` | Le fichier, `200` ou `206` avec `Content-Range`. `mediaId` est encodé pour l'URL (les ids DLNA contiennent `$`). Seuls les ids du catalogue sont servis : une requête ne peut pas désigner une URL arbitraire. |
+| `GET /sources/{id}/media/{mediaId}/captions` | Les sous-titres en WebVTT, ou `404 no_captions` si le média n'en a pas ou si le fichier dépasse 2 Mo. |
 
 ```jsonc
 // Source
 { "id": "3f2c…", "name": "DokKodi NAS", "address": "http://127.0.0.1:8200", "kind": "dlna", "mediaCount": 23 }
 // Media
-{ "id": "2$FF0$64$4$1$0", "title": "mrbeast_games", "kind": "video", "mime": "video/webm" }
+{ "id": "2$FF0$64$4$1$0", "title": "mrbeast_games", "kind": "video", "mime": "video/webm", "captions": true }
 ```
 
 `address` vaut `hôte:port`, `http://hôte:port` ou l'URL complète de la
@@ -98,6 +104,7 @@ de bug.
 | `browse_failed` | 502 | Le serveur a refusé de lister son catalogue. |
 | `already_added` | 409 | Une source pointant vers le même serveur est déjà ajoutée. |
 | `unknown_source` / `unknown_media` | 404 | Source inconnue, ou id absent de son catalogue. |
+| `no_captions` | 404 | Le média n'a pas de sous-titres utilisables. |
 
 ### Essayer
 
