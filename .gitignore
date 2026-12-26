@@ -21,6 +21,7 @@ node_modules/
 /mobile/android/
 /mobile/ios/
 *.tsbuildinfo
+__pycache__/
 coverage/
 *.jks
 *.keystore
