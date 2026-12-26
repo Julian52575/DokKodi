@@ -10,10 +10,11 @@ export default function HomeScreen() {
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
-    getConnection().then((connection) => {
-      setConnected(!!connection);
-      setLoading(false);
-    });
+    getConnection()
+      .then((connection) => setConnected(!!connection))
+      // Unreadable storage counts as not paired: pairing again rewrites it.
+      .catch(() => setConnected(false))
+      .finally(() => setLoading(false));
   }, []);
 
   if (loading) {

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { MediaPlayer } from "./MediaPlayer";
 import {
   addSource,
+  captionsUrl,
   listMedia,
   listSources,
   mediaBase,
@@ -33,7 +35,7 @@ export function VideoPlayer() {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const b = await mediaBase();
         const { sources: restored, failed } = await restoreSources();
@@ -91,11 +93,15 @@ export function VideoPlayer() {
     if (current?.sourceId === source.id) setCurrent(null);
   }
 
-  const feedbackLine = feedback && (
-    <p role={feedback.ok ? "status" : "alert"} className={`whitespace-pre-line text-sm ${feedback.ok ? "" : "text-destructive"}`}>
-      {feedback.text}
-    </p>
-  );
+  const feedbackLine =
+    feedback &&
+    (feedback.ok ? (
+      <output className="block whitespace-pre-line text-sm">{feedback.text}</output>
+    ) : (
+      <p role="alert" className="whitespace-pre-line text-sm text-destructive">
+        {feedback.text}
+      </p>
+    ));
   // Nothing to add sources to until the media server answers.
   if (!base) return feedbackLine;
 
@@ -103,7 +109,11 @@ export function VideoPlayer() {
     <section aria-label="Lecteur vidéo" className="flex flex-col gap-3 rounded-xl border bg-card p-3 text-card-foreground">
       {current && (
         // key: a new <video> per media, so the old one's buffer is dropped.
-        <video key={`${current.sourceId}/${current.media.id}`} src={mediaUrl(base, current.sourceId, current.media.id)} controls autoPlay className="w-full rounded-lg bg-black" />
+        <MediaPlayer
+          key={`${current.sourceId}/${current.media.id}`}
+          src={mediaUrl(base, current.sourceId, current.media.id)}
+          captions={current.media.captions ? captionsUrl(base, current.sourceId, current.media.id) : undefined}
+        />
       )}
 
       <form

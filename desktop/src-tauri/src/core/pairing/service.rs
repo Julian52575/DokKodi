@@ -36,3 +36,21 @@ impl PairingService {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_token_expires_after_two_minutes() {
+        let pairing = PairingService::new();
+        let (early, late) = (
+            pairing.create_session().await,
+            pairing.create_session().await,
+        );
+        tokio::time::advance(Duration::from_secs(119)).await;
+        assert!(pairing.validate_session(&early).await);
+        tokio::time::advance(Duration::from_secs(2)).await;
+        assert!(!pairing.validate_session(&late).await);
+    }
+}

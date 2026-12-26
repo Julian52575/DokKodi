@@ -14,7 +14,7 @@ export const PERMISSION_LABELS: Record<Permission, (m: Manifest) => string> = {
 
 type Props = { manifest: Manifest; onAccept: () => void; onRefuse: () => void };
 
-export function PermissionDialog({ manifest, onAccept, onRefuse }: Props) {
+export function PermissionDialog({ manifest, onAccept, onRefuse }: Readonly<Props>) {
   return (
     <Modal title={`« ${manifest.name} » demande l'autorisation de :`} onClose={onRefuse} initialFocus="[data-refuse]">
       <p className="text-sm text-muted-foreground">

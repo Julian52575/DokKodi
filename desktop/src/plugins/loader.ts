@@ -53,8 +53,10 @@ export function deny(id: string) {
 }
 
 export type Status = "running" | "needs-approval" | "stopped";
-export const statusOf = (m: Manifest): Status =>
-  running.has(m.id) ? "running" : isApproved(m) ? "stopped" : "needs-approval";
+export function statusOf(m: Manifest): Status {
+  if (running.has(m.id)) return "running";
+  return isApproved(m) ? "stopped" : "needs-approval";
+}
 
 // ───────── install / list / remove ─────────
 export async function listInstalled(): Promise<Installed[]> {

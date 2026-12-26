@@ -31,9 +31,8 @@ fn cors() -> CorsLayer {
         .allow_headers([header::CONTENT_TYPE, header::RANGE])
 }
 
-/// Pairing API, on every interface so the phone can reach it.
-pub async fn start_api(port: u16) -> Result<(), BoxError> {
-    let app = Router::new()
+fn api_router() -> Router {
+    Router::new()
         .route("/api/v1/health", get(super::routes::health::health))
         .route(
             "/api/v1/pairing/session",
@@ -48,15 +47,18 @@ pub async fn start_api(port: u16) -> Result<(), BoxError> {
             "api",
             super::logging::log_request,
         ))
-        .with_state(PairingService::new());
+        .with_state(PairingService::new())
+}
 
+/// Pairing API, on every interface so the phone can reach it.
+pub async fn start_api(port: u16) -> Result<(), BoxError> {
     let listener = TcpListener::bind(("0.0.0.0", port)).await?;
     tracing::info!(
         server.name = "api",
         server.port = port,
         "DokKodi API listening on 0.0.0.0:{port}"
     );
-    axum::serve(listener, app).await?;
+    axum::serve(listener, api_router()).await?;
     Ok(())
 }
 
@@ -68,18 +70,25 @@ pub fn bind_media() -> std::io::Result<std::net::TcpListener> {
     Ok(listener)
 }
 
-pub async fn start_media(listener: std::net::TcpListener) -> Result<(), BoxError> {
-    let app = Router::new()
+fn media_router() -> Router {
+    Router::new()
         .route("/sources", get(sources::list).post(sources::add))
         .route("/sources/{id}", delete(sources::remove))
         .route("/sources/{id}/media", get(sources::media))
         .route("/sources/{id}/media/{item}", get(sources::serve))
+        .route(
+            "/sources/{id}/media/{item}/captions",
+            get(sources::captions),
+        )
         .layer(cors())
         .layer(middleware::from_fn_with_state(
             "media",
             super::logging::log_request,
         ))
-        .with_state(sources::Sources::default());
+        .with_state(sources::Sources::default())
+}
+
+pub async fn start_media(listener: std::net::TcpListener) -> Result<(), BoxError> {
     let listener = TcpListener::from_std(listener)?;
     let addr = listener.local_addr()?;
     tracing::info!(
@@ -87,14 +96,101 @@ pub async fn start_media(listener: std::net::TcpListener) -> Result<(), BoxError
         server.port = addr.port(),
         "DokKodi media server listening on http://{addr}/sources"
     );
-    axum::serve(listener, app).await?;
+    axum::serve(listener, media_router()).await?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::origin_allowed;
-    use axum::http::HeaderValue;
+    use super::*;
+    use axum::{
+        body::Body,
+        http::{HeaderMap, Request, StatusCode},
+    };
+    use serde_json::{Value, json};
+    use tower::ServiceExt;
+
+    async fn call(
+        app: &Router,
+        method: &str,
+        uri: &str,
+        origin: &str,
+        body: Value,
+    ) -> (StatusCode, HeaderMap, Value) {
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::ORIGIN, origin)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let (parts, body) = app.clone().oneshot(req).await.unwrap().into_parts();
+        let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+        let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (parts.status, parts.headers, json)
+    }
+
+    #[tokio::test]
+    async fn pairs_once_per_token() {
+        let app = api_router();
+        let (status, _, qr) = call(
+            &app,
+            "POST",
+            "/api/v1/pairing/session",
+            "tauri://localhost",
+            Value::Null,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            (&qr["type"], &qr["version"]),
+            (&json!("epikodi_pairing"), &json!(1))
+        );
+
+        let confirm = |token: Value| {
+            let app = app.clone();
+            async move {
+                call(
+                    &app,
+                    "POST",
+                    "/api/v1/pairing/confirm",
+                    "",
+                    json!({ "token": token }),
+                )
+                .await
+            }
+        };
+        assert_eq!(confirm(json!("guess")).await.0, StatusCode::UNAUTHORIZED);
+        let (status, _, body) = confirm(qr["token"].clone()).await;
+        assert_eq!((status, &body["success"]), (StatusCode::OK, &json!(true)));
+        assert_ne!(body["access_token"], qr["token"]);
+        assert_eq!(
+            confirm(qr["token"].clone()).await.0,
+            StatusCode::UNAUTHORIZED,
+            "a token works once"
+        );
+    }
+
+    #[tokio::test]
+    async fn reports_its_health() {
+        let (status, _, body) = call(&api_router(), "GET", "/api/v1/health", "", Value::Null).await;
+        assert_eq!((status, &body["status"]), (StatusCode::OK, &json!("ok")));
+    }
+
+    /// Without this header the webview refuses the video, which is loaded with `crossorigin`.
+    #[tokio::test]
+    async fn only_the_webview_may_read_the_media_server() {
+        for (origin, allowed) in [("tauri://localhost", true), ("http://evil.com", false)] {
+            let (status, headers, _) =
+                call(&media_router(), "GET", "/sources", origin, Value::Null).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(
+                headers.contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN),
+                allowed,
+                "{origin}"
+            );
+        }
+    }
 
     #[test]
     fn allows_only_the_webview_origins() {

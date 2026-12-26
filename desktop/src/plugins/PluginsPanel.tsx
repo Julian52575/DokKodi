@@ -9,9 +9,15 @@ const STATUS_LABEL: Record<Status, string> = {
 };
 const TYPE_LABEL = { widget: "Widget", source: "Source de contenus", metadata: "Métadonnées", theme: "Thème" } as const;
 
+/** What the catalog button does, given the version already installed (if any). */
+function catalogAction(installed: string | undefined, offered: string) {
+  if (installed === undefined) return "Installer";
+  return installed === offered ? "Installée" : "Mettre à jour";
+}
+
 type Props = { plugins: ReturnType<typeof usePlugins> };
 
-export function PluginsPanel({ plugins: p }: Props) {
+export function PluginsPanel({ plugins: p }: Readonly<Props>) {
   const extensions = p.installed.filter((x) => x.manifest.type !== "theme");
   const themes = p.installed.filter((x) => x.manifest.type === "theme");
 
@@ -30,7 +36,7 @@ export function PluginsPanel({ plugins: p }: Props) {
       </div>
 
       {p.catalog && (
-        <div className="space-y-2 rounded-xl border p-3" role="region" aria-label="Catalogue">
+        <section className="space-y-2 rounded-xl border p-3" aria-label="Catalogue">
           <div className="flex items-center justify-between">
             <h3 className="font-medium">Catalogue ({p.catalog.length})</h3>
             <Button variant="ghost" onClick={p.closeCatalog}>
@@ -41,7 +47,7 @@ export function PluginsPanel({ plugins: p }: Props) {
           <ul className="space-y-2">
             {p.catalog.map((e) => {
               const have = p.installed.find((x) => x.manifest.id === e.manifest.id);
-              const same = have?.manifest.version === e.manifest.version;
+              const action = catalogAction(have?.manifest.version, e.manifest.version);
               return (
                 <li key={e.path} className="flex flex-wrap items-center gap-2">
                   <div className="min-w-0 flex-1">
@@ -52,17 +58,17 @@ export function PluginsPanel({ plugins: p }: Props) {
                   </div>
                   <Button
                     variant="outline"
-                    disabled={same}
-                    aria-label={`${same ? "Installée" : have ? "Mettre à jour" : "Installer"} ${e.manifest.name}`}
+                    disabled={action === "Installée"}
+                    aria-label={`${action} ${e.manifest.name}`}
                     onClick={() => void p.installFromCatalog(e)}
                   >
-                    {same ? "Installée" : have ? "Mettre à jour" : "Installer"}
+                    {action}
                   </Button>
                 </li>
               );
             })}
           </ul>
-        </div>
+        </section>
       )}
 
       {extensions.length === 0 ? (

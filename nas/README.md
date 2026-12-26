@@ -44,6 +44,11 @@ conteneur l'extrait au démarrage. Les fichiers existants ne sont jamais
 écrasés. Pour repartir de zéro, supprimer les fichiers (garder les `.gitkeep`)
 et relancer `just nas-up`.
 
+**Sous-titres** : pour qu'une vidéo en ait en DLNA, placer à côté d'elle un
+fichier SubRip du même nom (`film.mkv` et `film.srt`). minidlna ignore les
+`.vtt` et les suffixes de langue (`film.fr.srt`). Les trois `mrbeast_games` en
+ont, en français, tirés de `subtitle/vtt/mrbeast_games.fr.vtt`.
+
 Pour mettre l'archive à jour après avoir modifié les fichiers :
 
 ```bash

@@ -69,3 +69,23 @@ async fn tauri_runtime_block<T: Send + 'static>(
 ) -> Result<T, String> {
     super::spawn_blocking(f).await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::get;
+
+    #[tokio::test]
+    async fn refuses_a_bad_target_before_any_request() {
+        let allowed = ["example.com".to_owned(), "localhost".to_owned()];
+        for url in [
+            "not a url",
+            "http://example.com/",
+            "https://user:secret@example.com/",
+            "https://other.example.org/",
+            "https://127.0.0.1/",
+            "https://localhost/",
+        ] {
+            assert!(get(url, &allowed, false, 10).await.is_err(), "{url}");
+        }
+    }
+}

@@ -14,7 +14,7 @@ const DESCRIPTION_PATHS: &[&str] = &[
     "/dms/description.xml",
     "/DeviceDescription.xml",
 ];
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const PAGE: u32 = 200;
 /// Bounds a hostile or looping server: folders are not nested deeper in practice.
 const MAX_DEPTH: usize = 12;
@@ -34,6 +34,26 @@ pub struct Item {
     pub kind: &'static str,
     pub mime: String,
     pub url: Url,
+    /// The caption file listed next to the media, SubRip or WebVTT.
+    pub captions: Option<Url>,
+}
+
+const CAPTION_MIMES: [&str; 4] = [
+    "text/srt",
+    "text/vtt",
+    "application/x-subrip",
+    "application/x-srt",
+];
+
+/// The type and address of a `<res>` served over plain HTTP.
+fn http_res(res: Node, base: &Url) -> Option<(String, Url)> {
+    let mut protocol = res.attribute("protocolInfo")?.split(':');
+    if protocol.next() != Some("http-get") {
+        return None;
+    }
+    let mime = protocol.nth(1).unwrap_or("application/octet-stream");
+    let url = base.join(res.text().unwrap_or_default().trim()).ok()?;
+    (url.scheme() == "http").then(|| (mime.to_owned(), url))
 }
 
 pub fn client() -> Client {
@@ -241,29 +261,21 @@ pub fn parse_didl(didl: &str, base: &Url) -> Result<(Vec<String>, Vec<Item>), So
                 } else {
                     continue;
                 };
-                let Some(res) = n.children().find(|c| {
-                    c.has_tag_name("res")
-                        && c.attribute("protocolInfo")
-                            .is_some_and(|p| p.starts_with("http-get:"))
-                }) else {
+                let (captions, media): (Vec<_>, Vec<_>) = n
+                    .children()
+                    .filter(|c| c.has_tag_name("res"))
+                    .filter_map(|c| http_res(c, base))
+                    .partition(|(mime, _)| CAPTION_MIMES.contains(&mime.as_str()));
+                let Some((mime, url)) = media.into_iter().next() else {
                     continue;
                 };
-                let mime = res
-                    .attribute("protocolInfo")
-                    .and_then(|p| p.split(':').nth(2))
-                    .unwrap_or("application/octet-stream");
-                let Ok(url) = base.join(res.text().unwrap_or_default().trim()) else {
-                    continue;
-                };
-                if url.scheme() != "http" {
-                    continue;
-                }
                 items.push(Item {
                     id: id.to_owned(),
                     title: text(n, "title"),
                     kind,
-                    mime: mime.to_owned(),
+                    mime,
                     url,
+                    captions: captions.into_iter().next().map(|(_, url)| url),
                 });
             }
             _ => {}
@@ -391,6 +403,25 @@ pub(crate) mod tests {
             items[0].url.as_str(),
             "http://10.0.0.2:8200/MediaItems/1.mkv"
         );
+        assert_eq!(items[0].captions, None);
+    }
+
+    #[test]
+    fn finds_the_captions_wherever_they_are_listed() {
+        let didl = r#"<DIDL-Lite><item id="1"><title>A</title><class>object.item.videoItem</class><res protocolInfo="http-get:*:text/srt:*">/Captions/1.srt</res><res protocolInfo="rtsp:*:video/mp4:*">rtsp://nas/1</res><res protocolInfo="http-get:*:video/mp4:*">/MediaItems/1.mp4</res></item></DIDL-Lite>"#;
+        let (_, items) = parse_didl(didl, &at()).unwrap();
+        assert_eq!(items[0].url.path(), "/MediaItems/1.mp4");
+        assert_eq!(items[0].mime, "video/mp4");
+        assert_eq!(
+            items[0].captions.as_ref().map(Url::path),
+            Some("/Captions/1.srt")
+        );
+    }
+
+    #[test]
+    fn captions_alone_are_not_a_media() {
+        let didl = r#"<DIDL-Lite><item id="1"><class>object.item.videoItem</class><res protocolInfo="http-get:*:text/srt:*">/Captions/1.srt</res></item></DIDL-Lite>"#;
+        assert_eq!(parse_didl(didl, &at()).unwrap().1, []);
     }
 
     /// Shared with the server tests, which run a fake DLNA server.
@@ -412,7 +443,7 @@ pub(crate) mod tests {
         /// The folder view lists Gumball 1 again (same file) plus a WebM.
         pub fn didl_folder(base: &str) -> String {
             format!(
-                r#"{DIDL_OPEN}<item id="64$1" parentID="64"><dc:title>Gumball 1</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:video/x-matroska:*">{base}/MediaItems/1.mkv</res></item><item id="64$2" parentID="64"><dc:title>MrBeast Games</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:video/webm:*">{base}/MediaItems/2.webm</res></item></DIDL-Lite>"#
+                r#"{DIDL_OPEN}<item id="64$1" parentID="64"><dc:title>Gumball 1</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:video/x-matroska:*">{base}/MediaItems/1.mkv</res></item><item id="64$2" parentID="64"><dc:title>MrBeast Games</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:video/webm:*">{base}/MediaItems/2.webm</res><res protocolInfo="http-get:*:text/srt:*">{base}/Captions/2.srt</res></item></DIDL-Lite>"#
             )
         }
     }

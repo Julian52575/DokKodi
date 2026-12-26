@@ -3,15 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { VideoPlayer } from "./VideoPlayer";
-import type { MediaEntry, MediaSource } from "./mediaSources";
+import { restoreSources, type MediaEntry, type MediaSource } from "./mediaSources";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const BASE = "http://127.0.0.1:5555";
 const nas: MediaSource = { id: "s1", name: "DokKodi NAS", address: "10.0.0.2:8200", kind: "dlna", mediaCount: 2 };
 const media: MediaEntry[] = [
-  { id: "64$1", title: "Gumball 1", kind: "video", mime: "video/x-matroska" },
-  { id: "64$2", title: "MrBeast Games", kind: "video", mime: "video/webm" },
+  { id: "64$1", title: "Gumball 1", kind: "video", mime: "video/x-matroska", captions: false },
+  { id: "64$2", title: "MrBeast Games", kind: "video", mime: "video/webm", captions: true },
 ];
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -63,6 +63,23 @@ it("adds a NAS, confirms it, lists its media and plays one", async () => {
   expect(JSON.parse(localStorage.getItem("dokkodi.sources")!)).toEqual(["10.0.0.2:8200"]);
 });
 
+it("shows the captions of the media that have some", async () => {
+  vi.stubGlobal("fetch", server());
+  const { container } = render(<VideoPlayer />);
+  const user = await addNas();
+
+  await user.click(await screen.findByRole("button", { name: /MrBeast Games/ }));
+  const track = container.querySelector("track")!;
+  expect(track).toHaveAttribute("src", `${BASE}/sources/s1/media/64%242/captions`);
+  expect(track).toHaveAttribute("kind", "captions");
+  expect(track).toHaveAttribute("default");
+  expect(container.querySelector("video")).toHaveAttribute("crossorigin", "anonymous");
+
+  await user.click(screen.getByRole("button", { name: /Gumball 1/ }));
+  expect(container.querySelector("video")).toBeInTheDocument();
+  expect(container.querySelector("track")).not.toHaveAttribute("src");
+});
+
 it("suggests the local dev NAS", async () => {
   vi.stubGlobal("fetch", server());
   render(<VideoPlayer />);
@@ -109,6 +126,28 @@ it("adds the saved sources again at startup, and forgets a removed one", async (
 
   expect(screen.queryByRole("list", { name: "Sources" })).toBeNull();
   expect(JSON.parse(localStorage.getItem("dokkodi.sources")!)).toEqual([]);
+});
+
+it("restores the sources in the saved order, whichever answers first", async () => {
+  const addresses = ["10.0.0.1:8200", "10.0.0.2:8200", "10.0.0.3:8200", "10.0.0.4:8200"];
+  localStorage.setItem("dokkodi.sources", JSON.stringify(addresses));
+  const known: MediaSource[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return json(known);
+      const { address } = JSON.parse(init.body as string) as { address: string };
+      const n = addresses.indexOf(address);
+      await new Promise((r) => setTimeout(r, (4 - n) * 10)); // the first saved answers last
+      if (n % 2 === 1) return json({ error: "unreachable" }, 502);
+      known.push({ ...nas, id: `s${n}`, name: address, address });
+      return json(known[known.length - 1], 201);
+    }),
+  );
+
+  const { sources, failed } = await restoreSources();
+  expect(sources.map((s) => s.address)).toEqual([addresses[0], addresses[2]]);
+  expect(failed.map((f) => f.address)).toEqual([addresses[1], addresses[3]]);
 });
 
 it("says so when the media server cannot be reached", async () => {

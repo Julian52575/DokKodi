@@ -64,7 +64,7 @@
       "^@/(.*)$": "<rootDir>/src/$1"
     },
     "collectCoverageFrom": [
-      "App.tsx",
+      "app/**/*.{ts,tsx}",
       "src/**/*.{ts,tsx}",
       "!src/**/*.test.{ts,tsx}"
     ],

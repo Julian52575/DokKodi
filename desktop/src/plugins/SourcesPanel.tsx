@@ -10,7 +10,7 @@ import { ItemList } from "./ui/ItemList";
 const sub = (r: SourceResult) => [r.year, r.license].filter(Boolean).join(" · ");
 
 /** Search through the `source` plugins, details from the `metadata` plugins, play or add to the library. */
-export function SourcesPanel({ installed }: { installed: Installed[] }) {
+export function SourcesPanel({ installed }: Readonly<{ installed: Installed[] }>) {
   const sources = installed.filter((p) => p.manifest.type === "source" && statusOf(p.manifest) === "running");
   const [query, setQuery] = useState("");
   const [answers, setAnswers] = useState<SourceAnswer[] | null>(null);

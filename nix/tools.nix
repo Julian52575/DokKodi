@@ -8,6 +8,7 @@
 map (file: pkgs.lib.getBin (import file { inherit pkgs unstable; })) ([
   ./actionlint.nix
   ./android-cmdline-tools.nix
+  ./cargo-llvm-cov.nix
   ./check-jsonschema.nix
   ./curl.nix
   ./jdk.nix

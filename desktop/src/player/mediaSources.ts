@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export type MediaSource = { id: string; name: string; address: string; kind: string; mediaCount: number };
-export type MediaEntry = { id: string; title: string; kind: "video" | "audio"; mime: string };
+export type MediaEntry = { id: string; title: string; kind: "video" | "audio"; mime: string; captions: boolean };
 
 const MESSAGES: Record<string, string> = {
   invalid_address: "Adresse invalide. Exemple : 192.168.1.20:8200.",
@@ -83,17 +83,28 @@ export const listMedia = (sourceId: string) => call<MediaEntry[]>(`/sources/${so
 /** DLNA ids hold `$` and `/`, hence the encoding. */
 export const mediaUrl = (b: string, sourceId: string, mediaId: string) => `${b}/sources/${sourceId}/media/${encodeURIComponent(mediaId)}`;
 
+export const captionsUrl = (b: string, sourceId: string, mediaId: string) => `${mediaUrl(b, sourceId, mediaId)}/captions`;
+
 /** Adds the saved addresses the server does not know yet; one failing NAS does not stop the others. */
 export async function restoreSources(): Promise<{ sources: MediaSource[]; failed: { address: string; error: SourceError }[] }> {
   const known = await listSources();
+  const saved = savedAddresses();
   const failed: { address: string; error: SourceError }[] = [];
-  for (const address of savedAddresses().filter((a) => !known.some((s) => s.address === a))) {
-    try {
-      await addSource(address);
-    } catch (e) {
-      if (e instanceof SourceError && e.code !== "already_added") failed.push({ address, error: e });
-    }
-  }
+  await Promise.all(
+    saved
+      .filter((a) => !known.some((s) => s.address === a))
+      .map((address) =>
+        addSource(address).catch((e: unknown) => {
+          if (e instanceof SourceError && e.code !== "already_added") failed.push({ address, error: e });
+        }),
+      ),
+  );
   // Read back from the server: a concurrent restore (React runs effects twice in dev) may have added a source this one was refused as a duplicate.
-  return { sources: await listSources(), failed };
+  // Both are put back in the saved order: the additions finish in any order.
+  const rank = (s: { address: string }) => saved.indexOf(s.address);
+  const byRank = (a: { address: string }, b: { address: string }) => rank(a) - rank(b);
+  const sources = await listSources();
+  sources.sort(byRank);
+  failed.sort(byRank);
+  return { sources, failed };
 }

@@ -8,6 +8,7 @@ name: ci-sast
 #   codeql           always on. Builds .sast/report/codeql/ from the SARIF and
 #                    fails on any error-severity alert. Nothing is uploaded to
 #                    code scanning, so no Advanced Security is needed.
+#   rust-coverage    tests the Rust crate with coverage, for the SonarQube scan.
 #   sonarqube        SonarQube Cloud scan + Quality Gate (.sast/report/sonarqube/).
 #   commit-reports   push to main only: commits every report to main in one
 #                    `[skip ci]` commit, pushed with SAST_REPORT_TOKEN so a
@@ -131,9 +132,118 @@ jobs:
           echo "::error::CodeQL found error-severity alerts -- see the job summary"
           exit 1
 
+  # Its own job: it compiles third-party crates, so it never sees SONARQUBE_TOKEN.
+  rust-coverage:
+    name: Rust coverage
+    needs: [guard]
+    if: needs.guard.outputs.run == 'true' && needs.guard.outputs.sonar == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60 # the first build is slow; later runs reuse its cache
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref || github.ref_name }} # the commit SonarQube scans
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      # Saved by ci.yml.
+      - name: Restore the apt downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-archives
+          key: apt-${{ runner.os }}-libwebkit2gtk-4.1-dev-v1
+
+      # Compiling needs only this -dev package: it depends on GTK 3, libsoup 3,
+      # GLib, Cairo, Pango and D-Bus. librsvg is for bundling and nothing in
+      # Cargo.lock needs OpenSSL.
+      - name: Install the Tauri system libraries
+        working-directory: .
+        run: |
+          # Refresh the Ubuntu archive only: the runner's other sources (Microsoft,
+          # Azure, Chrome, ...) make a full update slow and are not needed here.
+          sudo apt-get update \
+            -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources \
+            -o Dir::Etc::sourceparts=/dev/null \
+            -o APT::Get::List-Cleanup=0
+          mkdir -p "$HOME/apt-archives/partial"
+          sudo apt-get install -y --no-install-recommends \
+            -o Dir::Cache::archives="$HOME/apt-archives" \
+            libwebkit2gtk-4.1-dev
+          sudo chown -R "$USER" "$HOME/apt-archives"
+
+      - name: Restore the Cargo build
+        id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/src-tauri/target
+          key: cargo-coverage-${{ runner.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+          restore-keys: cargo-coverage-${{ runner.os }}-
+
+      # Keep the version in sync with nix/cargo-llvm-cov.nix.
+      - name: Install cargo-llvm-cov 0.9.4
+        env:
+          URL: https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4/cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz
+          SHA256: bbb821cd0a04d712d80a667724b86139373fdf534e51cdbf158ece6d90613267
+        run: |
+          curl -sSfL --retry 3 "$URL" -o "$RUNNER_TEMP/cargo-llvm-cov.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/cargo-llvm-cov.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/cargo-llvm-cov.tar.gz" -C "$HOME/.cargo/bin" cargo-llvm-cov
+          rustup component add llvm-tools-preview
+
+      # tauri::generate_context! embeds ../dist.
+      - name: Build the frontend
+        working-directory: desktop
+        run: npm ci && npm run build
+
+      # Same commands as `just desktop-rust-coverage`.
+      - name: Test the Rust crate with coverage
+        working-directory: desktop/src-tauri
+        run: |
+          mkdir -p coverage
+          cargo llvm-cov --locked --lcov --output-path coverage/lcov.info
+          sed -i "s|^SF:$GITHUB_WORKSPACE/|SF:|" coverage/lcov.info
+          {
+            echo "### Rust coverage"
+            echo '```'
+            cargo llvm-cov report --summary-only
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the Cargo build
+        if: github.ref == 'refs/heads/main' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/src-tauri/target
+          key: cargo-coverage-${{ runner.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-coverage
+          path: desktop/src-tauri/coverage/lcov.info
+          retention-days: 1
+          if-no-files-found: error
+
   sonarqube:
     name: SonarQube Cloud
-    needs: [guard]
+    needs: [guard, rust-coverage]
     if: needs.guard.outputs.run == 'true' && needs.guard.outputs.sonar == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -149,6 +259,30 @@ jobs:
           ref: ${{ github.head_ref || github.ref_name }}
           fetch-depth: 0
           persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            desktop/package-lock.json
+            mobile/package-lock.json
+
+      # SonarQube only imports coverage: the tests must write it first. The
+      # installed packages also give its TypeScript rules their types.
+      - name: Test the desktop frontend with coverage
+        working-directory: desktop
+        run: npm ci && npm test
+
+      - name: Test the mobile app with coverage
+        working-directory: mobile
+        run: npm ci && npm test
+
+      - name: Fetch the Rust coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-coverage
+          path: desktop/src-tauri/coverage
 
       - name: SonarQube scan
         uses: SonarSource/sonarqube-scan-action@d209202bc7d53ff1cc128f7f907dac145c9d6ae9 # v8.3.0
@@ -245,7 +379,7 @@ jobs:
   # commit-reports on PRs); fails on failure/cancelled.
   ci-sast-required:
     if: always()
-    needs: [guard, codeql, sonarqube, commit-reports]
+    needs: [guard, codeql, rust-coverage, sonarqube, commit-reports]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

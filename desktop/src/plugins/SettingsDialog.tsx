@@ -10,7 +10,7 @@ type Props = {
   onClose: () => void;
 };
 
-export function SettingsDialog({ manifest, onSave, onClose }: Props) {
+export function SettingsDialog({ manifest, onSave, onClose }: Readonly<Props>) {
   const [values, setValues] = useState(() => loadSettings(manifest));
   const fields = manifest.settings ?? [];
 

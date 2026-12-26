@@ -41,6 +41,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 
 [dev-dependencies]
+tokio = { version = "1.54.1", features = ["test-util"] }
 tower-http = { version = "0.7.1", features = ["fs"] }
 
 # Debug builds were 5 GB: keep line tables for backtraces, drop the rest.

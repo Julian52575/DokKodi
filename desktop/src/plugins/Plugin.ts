@@ -49,14 +49,14 @@ type FromWorker =
 
 /** One plugin = one Worker. Everything the plugin does goes through `broker`. */
 export class Plugin {
-  private worker: Worker;
-  private url: string;
+  private readonly worker: Worker;
+  private readonly url: string;
   private n = 0;
-  private pending = new Map<number, Pending>();
+  private readonly pending = new Map<number, Pending>();
   private dead = false;
   private awaitingPong = false;
   private missedPings = 0;
-  private watchdog: number;
+  private readonly watchdog: number;
   private uiWindow = { start: 0, calls: 0 };
   private requestWindow = { start: 0, calls: 0 };
   private networkInFlight = 0;
@@ -64,8 +64,8 @@ export class Plugin {
   constructor(
     public manifest: Manifest,
     code: string,
-    private granted: Permission[],
-    private onCrash: (id: string, why: string) => void,
+    private readonly granted: Permission[],
+    private readonly onCrash: (id: string, why: string) => void,
   ) {
     this.url = URL.createObjectURL(new Blob([BOOTSTRAP, "\n", code], { type: "text/javascript" }));
     try {
@@ -129,25 +129,35 @@ export class Plugin {
       this.awaitingPong = false;
       this.missedPings = 0;
     } else if (m.type === "ret") {
-      const p = this.pending.get(m.id);
-      if (!p) return;
-      clearTimeout(p.timer);
-      this.pending.delete(m.id);
-      if (m.error) p.ko(new Error(m.error));
-      else p.ok(m.result);
+      this.settle(m);
     } else if (m.type === "req") {
-      const now = Date.now();
-      if (now - this.requestWindow.start > 1000) this.requestWindow = { start: now, calls: 0 };
-      if (++this.requestWindow.calls > MAX_REQUESTS_PER_SECOND) {
-        return this.crash(`trop de requêtes (plus de ${MAX_REQUESTS_PER_SECOND} par seconde)`);
-      }
-      try {
-        const result = await this.broker(m.method, m.params ?? {});
-        if (!this.dead) this.worker.postMessage({ type: "res", id: m.id, result });
-      } catch (e) {
-        const error = e instanceof Error ? e.message : String(e);
-        if (!this.dead) this.worker.postMessage({ type: "res", id: m.id, error });
-      }
+      await this.answer(m);
+    }
+  }
+
+  /** The plugin's answer to a hook the app called. */
+  private settle({ id, result, error }: Extract<FromWorker, { type: "ret" }>) {
+    const p = this.pending.get(id);
+    if (!p) return;
+    clearTimeout(p.timer);
+    this.pending.delete(id);
+    if (error) p.ko(new Error(error));
+    else p.ok(result);
+  }
+
+  /** A request of the plugin: run it through the broker and send the outcome back. */
+  private async answer({ id, method, params }: Extract<FromWorker, { type: "req" }>) {
+    const now = Date.now();
+    if (now - this.requestWindow.start > 1000) this.requestWindow = { start: now, calls: 0 };
+    if (++this.requestWindow.calls > MAX_REQUESTS_PER_SECOND) {
+      return this.crash(`trop de requêtes (plus de ${MAX_REQUESTS_PER_SECOND} par seconde)`);
+    }
+    try {
+      const result = await this.broker(method, params ?? {});
+      if (!this.dead) this.worker.postMessage({ type: "res", id, result });
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      if (!this.dead) this.worker.postMessage({ type: "res", id, error });
     }
   }
 
@@ -182,15 +192,19 @@ export class Plugin {
       case "library.query":
         return this.library(p);
       case "player.pause":
-        return void getServices().player.pause();
+        getServices().player.pause();
+        return undefined;
       case "player.resume":
-        return void getServices().player.resume();
+        getServices().player.resume();
+        return undefined;
       case "player.stop":
-        return void getServices().player.stop();
+        getServices().player.stop();
+        return undefined;
       case "player.seek": {
         const s = Number(p.seconds);
         if (!Number.isFinite(s) || s < 0) throw new Error("position invalide");
-        return void getServices().player.seek(s);
+        getServices().player.seek(s);
+        return undefined;
       }
       case "player.state": {
         const { status, title, position } = getServices().player.state();

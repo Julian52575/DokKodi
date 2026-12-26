@@ -39,6 +39,13 @@ desktop-check:
     cd desktop && npm run lint && npm test && npm run build
     cd desktop/src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 
+# Test the Rust crate and write its coverage to desktop/src-tauri/coverage/lcov.info (paths relative to the repo, for SonarQube)
+desktop-rust-coverage:
+    mkdir -p desktop/src-tauri/coverage
+    cd desktop/src-tauri && cargo llvm-cov --locked --lcov --output-path coverage/lcov.info
+    sed -i.bak "s|^SF:$PWD/|SF:|" desktop/src-tauri/coverage/lcov.info && rm desktop/src-tauri/coverage/lcov.info.bak
+    cd desktop/src-tauri && cargo llvm-cov report --summary-only
+
 # Build the app, run it headlessly and save a screenshot, e.g. `just desktop-screenshot out.png --click "Extensions et appairage"` (Linux)
 [positional-arguments]
 desktop-screenshot *args: _desktop-debug

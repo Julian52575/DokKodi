@@ -1,6 +1,7 @@
 //! Media sources the user added (DLNA servers for now): checked when added, browsed for a catalog,
 //! and proxied so the webview plays from loopback with Range support.
 
+mod captions;
 pub mod dlna;
 
 use std::sync::Arc;
@@ -29,6 +30,7 @@ pub enum SourceError {
     AlreadyAdded,
     UnknownSource,
     UnknownMedia,
+    NoCaptions,
 }
 
 impl SourceError {
@@ -53,6 +55,7 @@ impl SourceError {
             AlreadyAdded => (StatusCode::CONFLICT, "already_added", String::new()),
             UnknownSource => (StatusCode::NOT_FOUND, "unknown_source", String::new()),
             UnknownMedia => (StatusCode::NOT_FOUND, "unknown_media", String::new()),
+            NoCaptions => (StatusCode::NOT_FOUND, "no_captions", String::new()),
         }
     }
 }
@@ -105,6 +108,8 @@ pub struct MediaEntry {
     title: String,
     kind: &'static str,
     mime: String,
+    /// Whether `GET …/media/{id}/captions` has something to serve.
+    captions: bool,
 }
 
 impl From<&dlna::Item> for MediaEntry {
@@ -114,6 +119,7 @@ impl From<&dlna::Item> for MediaEntry {
             title: i.title.clone(),
             kind: i.kind,
             mime: i.mime.clone(),
+            captions: i.captions.is_some(),
         }
     }
 }
@@ -123,6 +129,21 @@ impl From<&dlna::Item> for MediaEntry {
 pub struct Sources {
     http: Client,
     list: Arc<RwLock<Vec<Source>>>,
+}
+
+impl Sources {
+    /// An item of a source's catalog: the only things that are ever fetched from a NAS.
+    async fn item(&self, source: &str, item: &str) -> Result<dlna::Item, SourceError> {
+        let list = self.list.read().await;
+        list.iter()
+            .find(|x| x.id == source)
+            .ok_or(SourceError::UnknownSource)?
+            .catalog
+            .iter()
+            .find(|i| i.id == item)
+            .cloned()
+            .ok_or(SourceError::UnknownMedia)
+    }
 }
 
 impl Default for Sources {
@@ -232,19 +253,7 @@ pub async fn serve(
     Path((id, item)): Path<(String, String)>,
     req: Request,
 ) -> Result<Response, SourceError> {
-    let found = {
-        let list = s.list.read().await;
-        let src = list
-            .iter()
-            .find(|x| x.id == id)
-            .ok_or(SourceError::UnknownSource)?;
-        src.catalog
-            .iter()
-            .find(|i| i.id == item)
-            .map(|i| (i.url.clone(), i.mime.clone()))
-            .ok_or(SourceError::UnknownMedia)?
-    };
-    let (url, mime) = found;
+    let dlna::Item { url, mime, .. } = s.item(&id, &item).await?;
     let mut upstream = s.http.get(url);
     if let Some(range) = req.headers().get(header::RANGE) {
         upstream = upstream.header(header::RANGE, range.clone());
@@ -270,6 +279,39 @@ pub async fn serve(
     Ok((status, headers, Body::from_stream(res.bytes_stream())).into_response())
 }
 
+/// The captions of a media, as the WebVTT a `<track>` needs.
+pub async fn captions(
+    State(s): State<Sources>,
+    Path((id, item)): Path<(String, String)>,
+) -> Result<Response, SourceError> {
+    let unreachable = |e: reqwest::Error| SourceError::Unreachable(e.to_string());
+    let url = s
+        .item(&id, &item)
+        .await?
+        .captions
+        .ok_or(SourceError::NoCaptions)?;
+    let mut res = s
+        .http
+        .get(url)
+        .timeout(dlna::REQUEST_TIMEOUT)
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(unreachable)?;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(unreachable)? {
+        if bytes.len() + chunk.len() > captions::MAX_BYTES {
+            return Err(SourceError::NoCaptions);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok((
+        [(header::CONTENT_TYPE, "text/vtt; charset=utf-8")],
+        captions::to_webvtt(&bytes),
+    )
+        .into_response())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{dlna::tests::fixtures, *};
@@ -283,6 +325,10 @@ mod tests {
 
     /// A minimal DLNA server: description, a two-level Browse, and one file with Range support.
     async fn fake_nas() -> String {
+        fake_nas_with("1\n00:00:00,133 --> 00:00:02,200\nBonjour\n".into()).await
+    }
+
+    async fn fake_nas_with(srt: String) -> String {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let b = base.clone();
@@ -305,6 +351,7 @@ mod tests {
                 }),
             )
             .route_service("/MediaItems/1.mkv", tower_http::services::ServeFile::new(write_video()))
+            .route("/Captions/2.srt", get(move || async move { srt }))
             .route("/not-upnp", get(|| async { "<html><body>router</body></html>" }));
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         base
@@ -323,6 +370,7 @@ mod tests {
             .route("/sources/{id}", axum::routing::delete(remove))
             .route("/sources/{id}/media", get(media))
             .route("/sources/{id}/media/{item}", get(serve))
+            .route("/sources/{id}/media/{item}/captions", get(super::captions))
             .with_state(Sources::default())
     }
 
@@ -424,6 +472,58 @@ mod tests {
             serde_json::json!([]),
             "refused sources are not stored"
         );
+    }
+
+    async fn get_uri(app: &Router, uri: &str) -> (StatusCode, HeaderMap, Vec<u8>) {
+        call(app, Request::get(uri).body(Body::empty()).unwrap()).await
+    }
+
+    #[tokio::test]
+    async fn serves_the_captions_as_webvtt() {
+        let app = app();
+        let (_, _, body) = call(&app, post_source(&fake_nas().await)).await;
+        let id = json(&body)["id"].as_str().unwrap().to_owned();
+
+        let (_, _, body) = get_uri(&app, &format!("/sources/{id}/media")).await;
+        let media = json(&body);
+        assert_eq!(
+            (&media[0]["captions"], &media[1]["captions"]),
+            (&false.into(), &true.into())
+        );
+
+        let uri = format!("/sources/{id}/media/64%242/captions");
+        let (status, headers, body) = get_uri(&app, &uri).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CONTENT_TYPE], "text/vtt; charset=utf-8");
+        assert_eq!(
+            body,
+            b"WEBVTT\n\n1\n00:00:00.133 --> 00:00:02.200\nBonjour\n"
+        );
+
+        for (uri, code) in [
+            (format!("/sources/{id}/media/1/captions"), "no_captions"),
+            (
+                format!("/sources/{id}/media/nope/captions"),
+                "unknown_media",
+            ),
+            ("/sources/nope/media/1/captions".into(), "unknown_source"),
+        ] {
+            let (status, _, body) = get_uri(&app, &uri).await;
+            assert_eq!(
+                (status, json(&body)["error"].clone()),
+                (StatusCode::NOT_FOUND, code.into())
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn refuses_an_oversized_caption_file() {
+        let app = app();
+        let nas = fake_nas_with("x".repeat(captions::MAX_BYTES + 1)).await;
+        let (_, _, body) = call(&app, post_source(&nas)).await;
+        let id = json(&body)["id"].as_str().unwrap().to_owned();
+        let (status, _, _) = get_uri(&app, &format!("/sources/{id}/media/64%242/captions")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

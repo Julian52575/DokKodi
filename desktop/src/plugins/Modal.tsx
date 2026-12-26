@@ -11,8 +11,8 @@ type Props = {
 };
 
 /** Accessible modal: labelled, focus kept inside, Escape closes, focus restored on close. */
-export function Modal({ title, onClose, children, initialFocus }: Props) {
-  const ref = useRef<HTMLDivElement>(null);
+export function Modal({ title, onClose, children, initialFocus }: Readonly<Props>) {
+  const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
   useEffect(() => {
@@ -23,6 +23,7 @@ export function Modal({ title, onClose, children, initialFocus }: Props) {
     return () => previous?.focus?.();
   }, [initialFocus]);
 
+  // React's handler, not addEventListener: WebKitGTK names Shift+Tab "Unidentified" and React corrects it.
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Escape") {
       e.stopPropagation();
@@ -44,19 +45,19 @@ export function Modal({ title, onClose, children, initialFocus }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div
+      <dialog
         ref={ref}
-        role="dialog"
+        open
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className="w-full max-w-lg space-y-4 rounded-xl bg-card p-6 text-card-foreground shadow-xl"
+        className="static m-0 w-full max-w-lg space-y-4 rounded-xl bg-card p-6 text-card-foreground shadow-xl"
       >
         <h2 id={titleId} className="text-lg font-semibold">
           {title}
         </h2>
         {children}
-      </div>
+      </dialog>
     </div>
   );
 }
