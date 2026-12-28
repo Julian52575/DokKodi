@@ -1,9 +1,8 @@
 use axum::{Json, extract::State};
 use local_ip_address::local_ip;
 use serde::Serialize;
-use uuid::Uuid;
 
-use crate::core::pairing::service::PairingService;
+use crate::core::pairing::service::{PairingService, SESSION_TTL};
 
 #[derive(Serialize)]
 pub struct PairingPayload {
@@ -12,22 +11,32 @@ pub struct PairingPayload {
     pub host: String,
     pub port: u16,
     pub token: String,
+    #[serde(rename = "expiresInMs")]
+    pub expires_in_ms: u64,
 }
 
-pub async fn create_session(State(pairing): State<PairingService>) -> Json<PairingPayload> {
+/// A Tauri command and not an HTTP route: only the desktop's own screen may open a pairing,
+/// otherwise anyone on the network could pair itself.
+#[tauri::command]
+pub async fn create_pairing_session(
+    pairing: tauri::State<'_, PairingService>,
+) -> Result<PairingPayload, ()> {
+    Ok(new_session(&pairing).await)
+}
+
+pub async fn new_session(pairing: &PairingService) -> PairingPayload {
     let host = local_ip()
         .map(|ip| ip.to_string())
         .unwrap_or_else(|_| "127.0.0.1".to_string());
 
-    let token = pairing.create_session().await;
-
-    Json(PairingPayload {
+    PairingPayload {
         r#type: "epikodi_pairing".into(),
         version: 1,
         host,
         port: crate::api::config::api_port(),
-        token,
-    })
+        token: pairing.create_session().await,
+        expires_in_ms: SESSION_TTL.as_millis() as u64,
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -51,6 +60,6 @@ pub async fn confirm_session(
 
     Ok(Json(ConfirmResponse {
         success: true,
-        access_token: Uuid::new_v4().to_string(),
+        access_token: pairing.register_device().await,
     }))
 }

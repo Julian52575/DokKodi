@@ -20,6 +20,7 @@
       ],
       "expo-status-bar",
       "expo-secure-store",
+      "./plugins/with-cleartext",
       "expo-router"
     ],
     "orientation": "portrait",

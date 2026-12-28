@@ -19,8 +19,15 @@ origines de la webview.
 | Route | Corps | Réponse |
 | ----- | ----- | ------- |
 | `GET /api/v1/health` | | `{ "status": "ok", "name", "version" }` |
-| `POST /api/v1/pairing/session` | | `{ "type": "epikodi_pairing", "version": 1, "host", "port", "token" }` : le contenu du QR code. Le jeton est valable 2 minutes, une seule fois. |
 | `POST /api/v1/pairing/confirm` | `{ "token" }` | `{ "success": true, "access_token" }`, ou `401` si le jeton est inconnu, déjà utilisé ou expiré. |
+
+| `POST /api/v1/remote/command` + `Authorization: Bearer <access_token>` | `{ "command": "up" \| "down" \| "left" \| "right" \| "ok" \| "back" }` | `204`, ou `401` si l'appareil n'est pas appairé. |
+
+Le contenu du QR code vient de la commande Tauri `create_pairing_session`, et
+non d'une route HTTP : seul l'écran du media center peut ouvrir un appairage.
+Le jeton est valable 2 minutes, une seule fois. La commande annonce cette durée (`expiresInMs`), et l'écran
+génère un nouveau code quand elle est écoulée. Les appareils appairés sont
+gardés en mémoire : après un redémarrage, il faut appairer de nouveau.
 
 ## Serveur de médias
 

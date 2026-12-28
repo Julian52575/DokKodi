@@ -8,6 +8,7 @@ import { Slot } from "./plugins/ui/Slot";
 import { usePlugins } from "./plugins/usePlugins";
 import { PairingQRCode } from "@/components/PairingQRCode";
 import { withKeys } from "@/lib/keys";
+import { useRemoteControl } from "@/lib/remote";
 import { VideoPlayer } from "./player/VideoPlayer";
 
 // The active theme chooses how many columns the home screen has.
@@ -17,12 +18,16 @@ const HOME_COLUMNS = {
   wide: "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3",
 };
 
-const SECTIONS = { videos: "Vidéos", extensions: "Extensions et appairage" } as const;
+const SECTIONS = {
+  videos: "Vidéos",
+  extensions: "Extensions et appairage",
+} as const;
 type Section = keyof typeof SECTIONS;
 
 export default function App() {
   const plugins = usePlugins();
   const [section, setSection] = useState<Section>("videos");
+  useRemoteControl(() => setSection("videos"));
 
   return (
     <div className="mx-auto flex min-h-screen max-w-4xl flex-col gap-6 p-6">
@@ -62,7 +67,10 @@ export default function App() {
       <main className="flex flex-1 flex-col gap-6">
         <div hidden={section !== "videos"} className="flex flex-col gap-6">
           <Slot name="home.top" className="flex flex-col gap-3" />
-          <Slot name="home.main" className={HOME_COLUMNS[plugins.activeTheme?.homeLayout ?? "grid"]} />
+          <Slot
+            name="home.main"
+            className={HOME_COLUMNS[plugins.activeTheme?.homeLayout ?? "grid"]}
+          />
           <Slot name="home.bottom" className="flex flex-col gap-3" />
           <VideoPlayer />
           <NowPlaying />
@@ -79,12 +87,18 @@ export default function App() {
       </footer>
 
       {plugins.pending && (
-        <PermissionDialog manifest={plugins.pending} onAccept={() => void plugins.approve()} onRefuse={plugins.refuse} />
+        <PermissionDialog
+          manifest={plugins.pending}
+          onAccept={() => void plugins.approve()}
+          onRefuse={plugins.refuse}
+        />
       )}
       {plugins.editing && (
         <SettingsDialog
           manifest={plugins.editing}
-          onSave={(values) => void plugins.saveSettings(plugins.editing!, values)}
+          onSave={(values) =>
+            void plugins.saveSettings(plugins.editing!, values)
+          }
           onClose={() => plugins.editSettings(null)}
         />
       )}

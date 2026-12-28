@@ -18,8 +18,27 @@ pub fn run() {
                 api_port,
                 media_port: media.local_addr()?.port(),
             });
+            let pairing = core::pairing::service::PairingService::new();
+            app.manage(pairing.clone());
+            let (watched, screen) = (pairing.clone(), app.handle().clone());
             tauri::async_runtime::spawn(async move {
-                if let Err(e) = api::server::start_api(api_port).await {
+                use tauri::Emitter;
+                loop {
+                    watched.next_pairing().await;
+                    if let Err(e) = screen.emit("device-paired", ()) {
+                        tracing::warn!("pairing not shown on screen: {e}");
+                    }
+                }
+            });
+            let handle = app.handle().clone();
+            let sink: api::routes::remote::CommandSink = std::sync::Arc::new(move |command| {
+                use tauri::Emitter;
+                if let Err(e) = handle.emit("remote-command", command) {
+                    tracing::warn!("remote command not delivered: {e}");
+                }
+            });
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = api::server::start_api(api_port, pairing, sink).await {
                     api::logging::server_stopped("api", &e);
                 }
             });
@@ -39,7 +58,8 @@ pub fn run() {
             plugins::list_catalog,
             plugins::sync_grants,
             plugins::plugin_fetch,
-            api::config::server_info
+            api::config::server_info,
+            api::routes::pairing::create_pairing_session
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

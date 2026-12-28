@@ -11,6 +11,7 @@ export default function RootLayout() {
           name="pairing"
           options={{ title: 'Connexion à EpiKodi', headerShown: false }}
         />
+        <Stack.Screen name="remote" options={{ title: 'Télécommande', headerShown: false }} />
         <Stack.Screen name="settings" options={{ title: 'Paramètres', headerShown: false }} />
       </Stack>
     </SafeAreaProvider>

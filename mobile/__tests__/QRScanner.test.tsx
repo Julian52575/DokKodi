@@ -13,6 +13,7 @@ jest.mock('expo-camera', () => ({
     return null;
   },
 }));
+jest.mock('expo-router', () => ({ router: { replace: jest.fn() } }));
 jest.mock('@/services/api/pairing');
 jest.mock('@/storage/auth');
 

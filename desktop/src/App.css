@@ -128,3 +128,9 @@
     @apply font-sans;
     }
 }
+
+/* The element the phone remote is on: must be visible from the sofa. */
+[data-remote-focus]:focus {
+  outline: 4px solid var(--primary);
+  outline-offset: 2px;
+}

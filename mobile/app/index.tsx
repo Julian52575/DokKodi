@@ -29,6 +29,10 @@ export default function HomeScreen() {
         <>
           <Text>Desktop associé</Text>
 
+          <Pressable onPress={() => router.push('/remote')}>
+            <Text>Télécommande</Text>
+          </Pressable>
+
           <Pressable onPress={() => router.push('/settings')}>
             <Text>Paramètres</Text>
           </Pressable>

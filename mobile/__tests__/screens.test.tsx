@@ -28,7 +28,8 @@ beforeEach(() => jest.clearAllMocks());
 
 it('declares every screen', async () => {
   await render(<RootLayout />);
-  for (const name of ['index', 'pairing', 'settings']) expect(screen.getByText(name)).toBeTruthy();
+  for (const name of ['index', 'pairing', 'remote', 'settings'])
+    expect(screen.getByText(name)).toBeTruthy();
 });
 
 it('offers to pair when no desktop is known', async () => {
