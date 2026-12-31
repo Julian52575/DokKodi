@@ -1,0 +1,10 @@
+{
+  "id": "test.evil-memory",
+  "name": "Test : mémoire sans limite",
+  "version": "1.0.0",
+  "author": "DokKodi",
+  "description": "Remplit la mémoire jusqu'à être arrêtée.",
+  "type": "widget",
+  "main": "main.js",
+  "permissions": []
+}

@@ -1,5 +1,6 @@
 mod api;
 mod core;
+mod plugin_runtime;
 mod plugins;
 mod webview_guard;
 
@@ -32,7 +33,12 @@ pub fn run() {
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .manage(plugin_runtime::Plugins::default())
         .invoke_handler(tauri::generate_handler![
+            plugin_runtime::plugin_start,
+            plugin_runtime::plugin_post,
+            plugin_runtime::plugin_stop,
+            plugin_runtime::plugin_stop_all,
             plugins::list_plugins,
             plugins::install_plugin,
             plugins::uninstall_plugin,

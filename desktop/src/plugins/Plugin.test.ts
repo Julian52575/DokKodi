@@ -244,8 +244,13 @@ describe("crashes and lifecycle", () => {
     await expect(answer).rejects.toThrow("désactivée");
     plugin.stop();
     expect(onCrash).not.toHaveBeenCalled();
-    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
-    await expect(plugin.hook("stuck")).rejects.toThrow("extension arrêtée");
+        await expect(plugin.hook("stuck")).rejects.toThrow("extension arrêtée");
+  });
+
+  it("reports why the engine stopped it", () => {
+    const { onCrash } = make(`epikodi.register({})`);
+    (FakeWorker.instances[0] as unknown as { onfatal: (why: string) => void }).onfatal("mémoire dépassée");
+    expect(onCrash).toHaveBeenCalledWith("test.plugin", "mémoire dépassée");
   });
 
   it("ignores messages that arrive after it was stopped", async () => {
@@ -256,10 +261,9 @@ describe("crashes and lifecycle", () => {
     expect(localStorage.getItem("plugin:test.plugin:data:k")).toBeNull();
   });
 
-  it("releases the blob url when the Worker cannot start", () => {
-    vi.stubGlobal("Worker", class { constructor() { throw new Error("CSP"); } });
-    expect(() => make(`epikodi.register({})`)).toThrow("CSP");
-    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+  it("fails to start when its engine cannot be created", () => {
+    vi.stubGlobal("Worker", class { constructor() { throw new Error("no engine"); } });
+    expect(() => make(`epikodi.register({})`)).toThrow("no engine");
   });
 });
 

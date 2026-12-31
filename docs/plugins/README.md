@@ -1,7 +1,7 @@
 # Plugins
 
 Un plugin est un petit paquet JavaScript qui ajoute une fonction à DokKodi
-sans toucher à son code. Chaque plugin tourne dans son **propre Web Worker**
+sans toucher à son code. Chaque plugin tourne dans son **propre moteur QuickJS** ([ADR 0002](../adr/0002-plugin-quickjs.md))
 et ne peut agir qu'à travers l'objet `epikodi`, qui demande tout à l'app (le
 *broker*). Le broker vérifie les permissions acceptées par l'utilisateur et
 refuse le reste.
@@ -462,6 +462,8 @@ Web Worker (pas de DOM, pas d'IPC Tauri) et ne parle à l'app qu'à travers
 | Ressource | Limite | En cas de dépassement |
 | --------- | ------ | --------------------- |
 | Plugin figé (boucle infinie) | 3 pings manqués, un toutes les 2 s | worker arrêté, utilisateur prévenu |
+| Mémoire | 32 Mo | extension arrêtée, utilisateur prévenu |
+| Temps processeur | 2 s d'affilée, ou 2,5 s par période de 10 s | extension arrêtée, utilisateur prévenu |
 | Requêtes au broker | 100 par seconde | worker arrêté, utilisateur prévenu |
 | Mises à jour de l'interface | 30 par seconde | l'appel échoue |
 | Requêtes réseau en cours | 6 | l'appel échoue |

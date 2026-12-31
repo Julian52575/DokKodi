@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { createSandbox, type Sandbox } from "./runtime";
 import { BOOTSTRAP } from "./sandbox";
 import { getServices, type MediaKind } from "./services";
 import { loadSettings } from "./settings";
@@ -47,10 +48,9 @@ type FromWorker =
   | { type: "ret"; id: number; result?: unknown; error?: string }
   | { type: "req"; id: number; method: string; params?: Params };
 
-/** One plugin = one Worker. Everything the plugin does goes through `broker`. */
+/** One plugin = one QuickJS engine. Everything the plugin does goes through `broker`. */
 export class Plugin {
-  private readonly worker: Worker;
-  private readonly url: string;
+  private readonly worker: Sandbox;
   private n = 0;
   private readonly pending = new Map<number, Pending>();
   private dead = false;
@@ -67,15 +67,10 @@ export class Plugin {
     private readonly granted: Permission[],
     private readonly onCrash: (id: string, why: string) => void,
   ) {
-    this.url = URL.createObjectURL(new Blob([BOOTSTRAP, "\n", code], { type: "text/javascript" }));
-    try {
-      this.worker = new Worker(this.url);
-    } catch (e) {
-      URL.revokeObjectURL(this.url);
-      throw e;
-    }
+    this.worker = createSandbox([BOOTSTRAP, "\n", code].join(""));
     this.worker.onmessage = (e: MessageEvent<FromWorker>) => void this.onMessage(e.data);
     this.worker.onerror = () => this.crash("erreur dans l'extension");
+    this.worker.onfatal = (why) => this.crash(why);
 
     // Heartbeat: a plugin stuck in a loop cannot answer, even when nobody is calling it.
     // It counts unanswered pings, not clock time, so a sleeping laptop or a clock change kills nobody.
@@ -108,7 +103,6 @@ export class Plugin {
     clearInterval(this.watchdog);
     this.worker.terminate();
     uiStore.clear(this.manifest.id); // what the plugin drew disappears with it
-    URL.revokeObjectURL(this.url);
     this.pending.forEach((p) => {
       clearTimeout(p.timer);
       p.ko(new Error(why));
