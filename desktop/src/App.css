@@ -130,7 +130,7 @@
 }
 
 /* The element the phone remote is on: must be visible from the sofa. */
-[data-remote-focus]:focus {
-  outline: 4px solid var(--primary);
+:is(button, input, select, textarea, a, video):focus {
+  outline: 4px solid var(--ring);
   outline-offset: 2px;
 }

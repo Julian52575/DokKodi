@@ -68,13 +68,46 @@ export function runRemoteCommand(command: RemoteCommand, goHome: () => void) {
   active.click();
 }
 
+const KEYS: Record<string, RemoteCommand> = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  Enter: "ok",
+  Escape: "back",
+};
+
+/** Is a field with its on-screen keyboard open? It then takes the commands. */
+const isVirtualKeyboardActive = () => !!document.activeElement?.closest("[data-remote-keyboard]");
+
 export function useRemoteControl(goHome: () => void) {
   const home = useRef(goHome);
   home.current = goHome;
+
   useEffect(() => {
-    const stop = listen<RemoteCommand>("remote-command", (e) => runRemoteCommand(e.payload, home.current));
-    // Outside Tauri (tests, plain browser) there are no events to listen to.
+    // Télécommande du téléphone
+    const stop = listen<RemoteCommand>("remote-command", (e) => {
+      if (isVirtualKeyboardActive()) {
+        window.dispatchEvent(new CustomEvent("virtual-keyboard-remote-command", { detail: e.payload }));
+        return;
+      }
+      runRemoteCommand(e.payload, home.current);
+    });
     stop.catch(() => undefined);
-    return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
+
+    // Clavier physique : on ignore une touche déjà traitée par un champ ou une fenêtre.
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || isVirtualKeyboardActive()) return;
+      const command = KEYS[event.key];
+      if (!command) return;
+      event.preventDefault();
+      runRemoteCommand(command, home.current);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      void stop.then((unlisten) => unlisten()).catch(() => undefined);
+    };
   }, []);
 }

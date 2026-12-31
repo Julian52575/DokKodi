@@ -24,8 +24,10 @@ export function ItemList({ items, columns, label, onActivate }: Readonly<Props>)
     if (e.key === "Home") next = 0;
     if (e.key === "End") next = buttons.length - 1;
     if (!(e.key in step) && e.key !== "Home" && e.key !== "End") return;
+    // Past the first or last item the key is left alone, so that the arrows can leave the list.
+    if (next < 0 || next >= buttons.length) return;
     e.preventDefault();
-    if (next >= 0 && next < buttons.length) buttons[next].focus();
+    buttons[next].focus();
   }
 
   return (

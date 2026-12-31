@@ -14,6 +14,7 @@ import {
   type MediaEntry,
   type MediaSource,
 } from "./mediaSources";
+import InputWithKeyboard from "@/components/InputWithKeyboard";
 
 /** The dev NAS (`just nas-up`). */
 const DEFAULT_ADDRESS = "http://127.0.0.1:8200";
@@ -125,9 +126,15 @@ export function VideoPlayer() {
       >
         <label className="flex-1">
           <span className="sr-only">Adresse du serveur de médias</span>
-          <input
+          {/* <input
             value={address}
             onChange={(e) => setAddress(e.target.value)}
+            placeholder="Adresse du NAS (DLNA), ex. http://192.168.1.20:8200"
+            className="h-11 w-full rounded-lg border bg-background px-3 outline-none focus-visible:ring-4 focus-visible:ring-ring"
+          /> */}
+          <InputWithKeyboard
+            value={address}
+            onChange={(v) => setAddress(v)}
             placeholder="Adresse du NAS (DLNA), ex. http://192.168.1.20:8200"
             className="h-11 w-full rounded-lg border bg-background px-3 outline-none focus-visible:ring-4 focus-visible:ring-ring"
           />
