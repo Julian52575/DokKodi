@@ -104,6 +104,12 @@ Quand plusieurs PR forment une même itération, empilez-les avec
 [`gh stack`](https://github.com/github/gh-stack) : chaque PR vise la branche de
 la précédente, et la pile se fusionne en partant du bas.
 
+### Dépendances
+
+Épinglez chaque dépendance directe (`package.json`, `Cargo.toml`) à une version
+exacte ; `~` est toléré. `just scripts-check` refuse `^`, `*`, `latest` et les
+versions partielles.
+
 ### 4. Release
 
 Jamais à la main. release-please garde ouverte une PR de release avec la
