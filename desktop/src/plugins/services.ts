@@ -1,10 +1,11 @@
 // What the app offers to plugins besides the UI: the media library and the player.
-// These are INTERFACES with an in-memory implementation, so plugins work today. When the real
-// library (SQLite…) and the real player (libmpv…) exist, implement the same interfaces and call
-// `setServices`: no plugin has to change.
+// These are INTERFACES, so an implementation can change without any plugin changing: implement the
+// same interface and call `setServices`. The library is still in memory (no SQLite yet).
+
+import { useSyncExternalStore } from "react";
 
 export type MediaKind = "movie" | "episode" | "track" | "podcast";
-export type LibraryItem = { id: string; title: string; kind: MediaKind; year?: number; url?: string };
+export type LibraryItem = { id: string; title: string; kind: MediaKind; year?: number; origin?: MediaOrigin };
 export type LibraryQuery = { kind?: MediaKind; text?: string; limit: number };
 
 export interface LibraryService {
@@ -13,15 +14,23 @@ export interface LibraryService {
   subscribe(fn: () => void): () => void;
 }
 
+/** Where a media comes from. Only the Rust player (`player.rs`) opens it. */
+export type MediaOrigin = { kind: "nas"; sourceId: string; mediaId: string } | { kind: "plugin"; pluginId: string; url: string };
+export type Playable = { title: string; origin: MediaOrigin; captions?: string };
+
 export type PlaybackEvent = { kind: "play" | "pause" | "resume" | "stop" | "ended" | "seek"; title?: string; position: number };
-export type PlayerState = { status: "stopped" | "playing" | "paused"; title?: string; url?: string; position: number };
+export type PlayerState = { status: "stopped" | "playing" | "paused"; title?: string; origin?: MediaOrigin; captions?: string; position: number };
 
 export interface PlayerService {
-  play(media: { title: string; url: string }): void;
+  play(media: Playable): void;
   pause(): void;
   resume(): void;
   stop(): void;
   seek(seconds: number): void;
+  /** From the `<video>`: how far it is. Not an event, plugins read it with state(). */
+  progress(seconds: number): void;
+  /** From the `<video>`: it reached the end. resume() plays it again. */
+  ended(): void;
   state(): PlayerState;
   /** Playback events (also forwarded to plugins that asked for `playback.events`). */
   subscribe(fn: (e: PlaybackEvent) => void): () => void;
@@ -48,8 +57,8 @@ export function createMemoryLibrary(): LibraryService {
   };
 }
 
-/** A player that only keeps the state and emits events: it plays nothing (no libmpv yet). */
-export function createMemoryPlayer(): PlayerService {
+/** What should be playing. `MediaPlayer` makes the `<video>` follow it, and reports back what the user does there. */
+export function createPlayer(): PlayerService {
   let state: PlayerState = { status: "stopped", position: 0 };
   const listeners = new Set<(e: PlaybackEvent) => void>();
   // The state is updated BEFORE announcing, so a listener that reads state() sees the new one.
@@ -57,7 +66,8 @@ export function createMemoryPlayer(): PlayerService {
     listeners.forEach((l) => l({ kind, title: from.title, position: from.position }));
   return {
     play(media) {
-      state = { status: "playing", title: media.title, url: media.url, position: 0 };
+      // A copy, so that each playback has its own origin object, even of the same media.
+      state = { status: "playing", title: media.title, origin: { ...media.origin }, captions: media.captions, position: 0 };
       emit("play");
     },
     pause() {
@@ -81,6 +91,14 @@ export function createMemoryPlayer(): PlayerService {
       state = { ...state, position: seconds };
       emit("seek");
     },
+    progress(seconds) {
+      if (state.status !== "stopped") state = { ...state, position: seconds };
+    },
+    ended() {
+      if (state.status === "stopped") return;
+      state = { ...state, status: "paused" };
+      emit("ended");
+    },
     state: () => state,
     subscribe(fn) {
       listeners.add(fn);
@@ -93,8 +111,13 @@ export function createMemoryPlayer(): PlayerService {
 
 export type Services = { library: LibraryService; player: PlayerService };
 
-let current: Services = { library: createMemoryLibrary(), player: createMemoryPlayer() };
+let current: Services = { library: createMemoryLibrary(), player: createPlayer() };
 export const getServices = () => current;
 export const setServices = (s: Services) => {
   current = s;
 };
+
+export function usePlayerState(): PlayerState {
+  const { player } = getServices();
+  return useSyncExternalStore(player.subscribe, player.state);
+}

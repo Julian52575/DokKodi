@@ -1,5 +1,6 @@
 mod api;
 mod core;
+mod player;
 mod plugins;
 mod webview_guard;
 
@@ -23,8 +24,10 @@ pub fn run() {
                     api::logging::server_stopped("api", &e);
                 }
             });
+            let player = player::Player::default();
+            app.manage(player.clone());
             tauri::async_runtime::spawn(async move {
-                if let Err(e) = api::server::start_media(media).await {
+                if let Err(e) = api::server::start_media(media, player).await {
                     api::logging::server_stopped("media", &e);
                 }
             });
@@ -39,6 +42,8 @@ pub fn run() {
             plugins::list_catalog,
             plugins::sync_grants,
             plugins::plugin_fetch,
+            player::open_stream,
+            player::close_stream,
             api::config::server_info
         ])
         .run(tauri::generate_context!())

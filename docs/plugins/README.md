@@ -213,11 +213,13 @@ L'utilisateur change de thème dans *Thèmes* ; il s'applique immédiatement
 
 `library.read`, `playback.*` et `onPlaybackEvent` passent par deux interfaces
 dans `desktop/src/plugins/services.ts` (`LibraryService`, `PlayerService`).
-Aujourd'hui, elles ont une **implémentation en mémoire** qui garde l'état et
-envoie les événements, mais ne lit rien. Quand la vraie bibliothèque et le
-vrai lecteur (libmpv…) existeront, implémentez les deux mêmes interfaces et
-appelez `setServices({ library, player })` : aucun plugin ne change. Contrat à
-respecter : mettre l'état à jour **avant** d'émettre l'événement.
+Le lecteur est réel : un plugin commande et suit tout ce que lit l'app, NAS
+compris, et `streamUrl` est ouvert par le
+[lecteur Rust](../desktop/http-api.md#flux-du-lecteur), pas par la webview. La
+bibliothèque, elle, est encore **en mémoire**. Pour remplacer l'une ou l'autre,
+implémentez la même interface et appelez `setServices({ library, player })` :
+aucun plugin ne change. Contrat à respecter : mettre l'état à jour **avant**
+d'émettre l'événement.
 
 ## Catalogue local
 

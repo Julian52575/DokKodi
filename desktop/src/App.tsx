@@ -64,8 +64,8 @@ export default function App() {
           <Slot name="home.top" className="flex flex-col gap-3" />
           <Slot name="home.main" className={HOME_COLUMNS[plugins.activeTheme?.homeLayout ?? "grid"]} />
           <Slot name="home.bottom" className="flex flex-col gap-3" />
-          <VideoPlayer />
           <NowPlaying />
+          <VideoPlayer />
           <SourcesPanel installed={plugins.installed} />
         </div>
         <div hidden={section !== "extensions"} className="flex flex-col gap-6">

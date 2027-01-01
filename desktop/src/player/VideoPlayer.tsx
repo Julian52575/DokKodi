@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { MediaPlayer } from "./MediaPlayer";
+import { getServices, usePlayerState } from "@/plugins/services";
 import {
   addSource,
   captionsUrl,
   listMedia,
   listSources,
   mediaBase,
-  mediaUrl,
   removeSource,
   restoreSources,
   SourceError,
@@ -20,7 +19,7 @@ const DEFAULT_ADDRESS = "http://127.0.0.1:8200";
 
 const message = (e: unknown) => (e instanceof SourceError ? e.message : "Erreur inattendue.");
 
-/** Media sources the user adds (a NAS's DLNA server), their catalog, and the player. Files come through the loopback media server: WebKitGTK cannot play asset:// URLs. */
+/** Media sources the user adds (a NAS's DLNA server), and their catalog. Playing one is the player's job (`NowPlaying`). */
 export function VideoPlayer() {
   const [base, setBase] = useState<string | null>(null);
   const [sources, setSources] = useState<MediaSource[]>([]);
@@ -30,8 +29,7 @@ export function VideoPlayer() {
   const [selected, setSelected] = useState<MediaSource | null>(null);
   const [media, setMedia] = useState<MediaEntry[] | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
-  // The source is kept with the media: browsing another source does not stop playback.
-  const [current, setCurrent] = useState<{ sourceId: string; media: MediaEntry } | null>(null);
+  const { origin } = usePlayerState();
 
   useEffect(() => {
     let cancelled = false;
@@ -84,13 +82,13 @@ export function VideoPlayer() {
   }
 
   async function remove(source: MediaSource) {
+    if (origin?.kind === "nas" && origin.sourceId === source.id) getServices().player.stop();
     await removeSource(source).catch(() => undefined);
     setSources((s) => s.filter((x) => x.id !== source.id));
     if (selected?.id === source.id) {
       setSelected(null);
       setMedia(null);
     }
-    if (current?.sourceId === source.id) setCurrent(null);
   }
 
   const feedbackLine =
@@ -102,20 +100,20 @@ export function VideoPlayer() {
         {feedback.text}
       </p>
     ));
+  const isPlaying = (source: MediaSource, m: MediaEntry) =>
+    origin?.kind === "nas" && origin.sourceId === source.id && origin.mediaId === m.id;
   // Nothing to add sources to until the media server answers.
   if (!base) return feedbackLine;
 
+  const play = (source: MediaSource, m: MediaEntry) =>
+    getServices().player.play({
+      title: m.title,
+      origin: { kind: "nas", sourceId: source.id, mediaId: m.id },
+      captions: m.captions ? captionsUrl(base, source.id, m.id) : undefined,
+    });
+
   return (
     <section aria-label="Lecteur vidéo" className="flex flex-col gap-3 rounded-xl border bg-card p-3 text-card-foreground">
-      {current && (
-        // key: a new <video> per media, so the old one's buffer is dropped.
-        <MediaPlayer
-          key={`${current.sourceId}/${current.media.id}`}
-          src={mediaUrl(base, current.sourceId, current.media.id)}
-          captions={current.media.captions ? captionsUrl(base, current.sourceId, current.media.id) : undefined}
-        />
-      )}
-
       <form
         className="flex gap-2"
         onSubmit={(e) => {
@@ -163,8 +161,7 @@ export function VideoPlayer() {
             <ul className="flex flex-wrap gap-2">
               {media.map((m) => (
                 <li key={m.id}>
-                  <Button variant={current?.sourceId === selected.id && current.media.id === m.id ? "default" : "outline"}
-                    onClick={() => setCurrent({ sourceId: selected.id, media: m })} title={m.mime}>
+                  <Button variant={isPlaying(selected, m) ? "default" : "outline"} onClick={() => play(selected, m)} title={m.mime}>
                     {m.title}
                     <span className="text-xs text-muted-foreground">{m.mime.split("/")[1]}</span>
                   </Button>

@@ -1,7 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { NowPlaying } from "@/plugins/NowPlaying";
+import { createMemoryLibrary, createPlayer, getServices, setServices } from "@/plugins/services";
 import { VideoPlayer } from "./VideoPlayer";
 import { restoreSources, type MediaEntry, type MediaSource } from "./mediaSources";
 
@@ -38,9 +40,25 @@ function server({ refuse = "" } = {}) {
 
 beforeEach(() => {
   localStorage.clear();
-  vi.mocked(invoke).mockResolvedValue({ apiPort: 4242, mediaPort: 5555 });
+  setServices({ library: createMemoryLibrary(), player: createPlayer() });
+  let streams = 0;
+  vi.mocked(invoke)
+    .mockReset()
+    .mockImplementation(async (cmd) => {
+      if (cmd === "server_info") return { apiPort: 4242, mediaPort: 5555 };
+      if (cmd === "open_stream") return { id: `st${++streams}`, url: `${BASE}/player/streams/st${streams}` };
+      return undefined;
+    });
 });
 afterEach(() => vi.unstubAllGlobals());
+
+const renderPlayer = () =>
+  render(
+    <>
+      <NowPlaying />
+      <VideoPlayer />
+    </>,
+  );
 
 async function addNas(user = userEvent.setup()) {
   const input = await screen.findByLabelText("Adresse du serveur de médias");
@@ -52,23 +70,25 @@ async function addNas(user = userEvent.setup()) {
 
 it("adds a NAS, confirms it, lists its media and plays one", async () => {
   vi.stubGlobal("fetch", server());
-  const { container } = render(<VideoPlayer />);
+  const { container } = renderPlayer();
   const user = await addNas();
 
   expect(await screen.findByRole("status")).toHaveTextContent("serveur DLNA valide, 2 média(s)");
   expect(fetch).toHaveBeenCalledWith(`${BASE}/sources`, expect.objectContaining({ method: "POST", body: '{"address":"10.0.0.2:8200"}' }));
   await user.click(await screen.findByRole("button", { name: /MrBeast Games/ }));
 
-  expect(container.querySelector("video")!.getAttribute("src")).toBe(`${BASE}/sources/s1/media/64%242`);
+  await waitFor(() => expect(container.querySelector("video")).toHaveAttribute("src", `${BASE}/player/streams/st1`));
+  expect(invoke).toHaveBeenCalledWith("open_stream", { origin: { kind: "nas", sourceId: "s1", mediaId: "64$2" } });
   expect(JSON.parse(localStorage.getItem("dokkodi.sources")!)).toEqual(["10.0.0.2:8200"]);
 });
 
 it("shows the captions of the media that have some", async () => {
   vi.stubGlobal("fetch", server());
-  const { container } = render(<VideoPlayer />);
+  const { container } = renderPlayer();
   const user = await addNas();
 
   await user.click(await screen.findByRole("button", { name: /MrBeast Games/ }));
+  await waitFor(() => expect(container.querySelector("track")).toBeInTheDocument());
   const track = container.querySelector("track")!;
   expect(track).toHaveAttribute("src", `${BASE}/sources/s1/media/64%242/captions`);
   expect(track).toHaveAttribute("kind", "captions");
@@ -76,7 +96,8 @@ it("shows the captions of the media that have some", async () => {
   expect(container.querySelector("video")).toHaveAttribute("crossorigin", "anonymous");
 
   await user.click(screen.getByRole("button", { name: /Gumball 1/ }));
-  expect(container.querySelector("video")).toBeInTheDocument();
+  await waitFor(() => expect(container.querySelector("video")).toHaveAttribute("src", `${BASE}/player/streams/st2`));
+  expect(invoke).toHaveBeenCalledWith("close_stream", { id: "st1" });
   expect(container.querySelector("track")).not.toHaveAttribute("src");
 });
 
@@ -154,4 +175,16 @@ it("says so when the media server cannot be reached", async () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
   render(<VideoPlayer />);
   expect(await screen.findByRole("alert")).toHaveTextContent("serveur de médias");
+});
+
+it("stops the playback of a source that is removed", async () => {
+  vi.stubGlobal("fetch", server());
+  renderPlayer();
+  const user = await addNas();
+  await user.click(await screen.findByRole("button", { name: /Gumball 1/ }));
+  expect(getServices().player.state().title).toBe("Gumball 1");
+
+  await user.click(screen.getByRole("button", { name: "Retirer DokKodi NAS" }));
+  expect(getServices().player.state().status).toBe("stopped");
+  expect(screen.queryByRole("region", { name: "Lecture en cours" })).toBeNull();
 });

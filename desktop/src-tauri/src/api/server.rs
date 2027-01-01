@@ -8,7 +8,10 @@ use tokio::net::TcpListener;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use super::sources;
-use crate::core::pairing::service::PairingService;
+use crate::{
+    core::pairing::service::PairingService,
+    player::{self, Player},
+};
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -62,7 +65,7 @@ pub async fn start_api(port: u16) -> Result<(), BoxError> {
     Ok(())
 }
 
-/// Media sources and their files, on loopback only: the player runs on this machine, the LAN never sees them.
+/// Media sources and the player's streams, on loopback only: the player runs on this machine, the LAN never sees them.
 /// Bound synchronously so the port is known before the frontend asks for it.
 pub fn bind_media() -> std::io::Result<std::net::TcpListener> {
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
@@ -70,25 +73,25 @@ pub fn bind_media() -> std::io::Result<std::net::TcpListener> {
     Ok(listener)
 }
 
-fn media_router() -> Router {
+pub fn media_router(player: Player) -> Router {
     Router::new()
         .route("/sources", get(sources::list).post(sources::add))
         .route("/sources/{id}", delete(sources::remove))
         .route("/sources/{id}/media", get(sources::media))
-        .route("/sources/{id}/media/{item}", get(sources::serve))
         .route(
             "/sources/{id}/media/{item}/captions",
             get(sources::captions),
         )
+        .route("/player/streams/{id}", get(player::serve))
         .layer(cors())
         .layer(middleware::from_fn_with_state(
             "media",
             super::logging::log_request,
         ))
-        .with_state(sources::Sources::default())
+        .with_state(player)
 }
 
-pub async fn start_media(listener: std::net::TcpListener) -> Result<(), BoxError> {
+pub async fn start_media(listener: std::net::TcpListener, player: Player) -> Result<(), BoxError> {
     let listener = TcpListener::from_std(listener)?;
     let addr = listener.local_addr()?;
     tracing::info!(
@@ -96,7 +99,7 @@ pub async fn start_media(listener: std::net::TcpListener) -> Result<(), BoxError
         server.port = addr.port(),
         "DokKodi media server listening on http://{addr}/sources"
     );
-    axum::serve(listener, media_router()).await?;
+    axum::serve(listener, media_router(player)).await?;
     Ok(())
 }
 
@@ -181,8 +184,14 @@ mod tests {
     #[tokio::test]
     async fn only_the_webview_may_read_the_media_server() {
         for (origin, allowed) in [("tauri://localhost", true), ("http://evil.com", false)] {
-            let (status, headers, _) =
-                call(&media_router(), "GET", "/sources", origin, Value::Null).await;
+            let (status, headers, _) = call(
+                &media_router(Player::default()),
+                "GET",
+                "/sources",
+                origin,
+                Value::Null,
+            )
+            .await;
             assert_eq!(status, StatusCode::OK);
             assert_eq!(
                 headers.contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN),
