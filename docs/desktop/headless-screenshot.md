@@ -51,6 +51,8 @@ pilote. La capture contient la page, sans la barre de titre de la fenêtre.
   enregistré, et les vôtres ne sont pas touchés.
 - **Pas de conflit** avec une app déjà ouverte : le port de l'API d'appairage
   est choisi au hasard.
+- **Écran à 96 ppp** : à une autre densité, WebKit agrandit la page et les clics
+  tombent à côté des petits boutons.
 - **Pas de son** sur vos haut-parleurs.
 - Pour relancer sans reconstruire :
   `python3 scripts/desktop_screenshot.py home.png`.
