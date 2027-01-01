@@ -15,34 +15,34 @@ name = "desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "=2.7.5", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tauri-plugin-fs = "2.7"
-zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
-tauri-plugin-dialog = "2.8.4"
+tauri = { version = "=2.12.6", features = [] }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.157"
+tauri-plugin-fs = "=2.7.1"
+zip = { version = "=9.8.1", default-features = false, features = ["deflate"] }
+tauri-plugin-dialog = "=2.8.4"
 # Used only for its re-exported `reqwest` (plugin network door in plugins.rs). The plugin itself is not
 # initialised and has no capability: the webview cannot make HTTP requests.
-tauri-plugin-http = "2.9.0"
-axum = "0.8.9"
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net"] }
-uuid = { version = "1.26.1", features = ["v4"] }
-local-ip-address = "0.6.13"
-tower-http = { version = "0.7.1", features = ["cors"] }
-reqwest = { version = "0.13", default-features = false, features = ["stream"] }
-roxmltree = "0.21"
-tower = { version = "0.5", features = ["util"] }
-dotenvy = "0.15"
+tauri-plugin-http = "=2.9.0"
+axum = "=0.8.9"
+tokio = { version = "=1.54.1", features = ["macros", "rt-multi-thread", "net"] }
+uuid = { version = "=1.29.2", features = ["v4"] }
+local-ip-address = "=0.6.15"
+tower-http = { version = "=0.7.1", features = ["cors"] }
+reqwest = { version = "=0.13.5", default-features = false, features = ["stream"] }
+roxmltree = "=0.21.2"
+tower = { version = "=0.5.3", features = ["util"] }
+dotenvy = "=0.15.7"
 
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.23", features = ["json", "env-filter"] }
 
 [dev-dependencies]
-tokio = { version = "1.54.1", features = ["test-util"] }
-tower-http = { version = "0.7.1", features = ["fs"] }
+tokio = { version = "=1.54.1", features = ["test-util"] }
+tower-http = { version = "=0.7.1", features = ["fs"] }
 
 # Debug builds were 5 GB: keep line tables for backtraces, drop the rest.
 [profile.dev]
@@ -61,5 +61,5 @@ strip = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Same version as Tauri's, to watch the web process (see webview_guard.rs).
-webkit2gtk = "2.0.2"
-libc = "0.2"
+webkit2gtk = "=2.0.2"
+libc = "=0.2.191"
