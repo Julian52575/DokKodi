@@ -1,5 +1,5 @@
-//! Media sources the user added (DLNA servers for now): checked when added, browsed for a catalog,
-//! and proxied so the webview plays from loopback with Range support.
+//! Media sources the user added (DLNA servers for now): checked when added, then browsed for a
+//! catalog. Their files are played through `player.rs`.
 
 mod captions;
 pub mod dlna;
@@ -8,14 +8,15 @@ use std::sync::Arc;
 
 use axum::{
     Json,
-    body::Body,
-    extract::{Path, Request, State},
-    http::{HeaderMap, StatusCode, header},
+    extract::{FromRef, Path, State},
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
+
+use crate::player::Player;
 
 /// Codes the UI maps to its own messages; `detail` is the technical cause, for the curious.
 #[derive(Debug)]
@@ -34,7 +35,7 @@ pub enum SourceError {
 }
 
 impl SourceError {
-    fn parts(&self) -> (StatusCode, &'static str, String) {
+    pub fn parts(&self) -> (StatusCode, &'static str, String) {
         use SourceError::*;
         match self {
             InvalidAddress(d) => (StatusCode::BAD_REQUEST, "invalid_address", d.clone()),
@@ -76,7 +77,7 @@ struct Source {
     name: String,
     address: String,
     server: dlna::Server,
-    /// Only URLs from the server's own catalog are proxied, so a request can never name an arbitrary URL.
+    /// Only URLs from the server's own catalog are proxied, so a playback can never name an arbitrary URL.
     catalog: Vec<dlna::Item>,
 }
 
@@ -133,7 +134,7 @@ pub struct Sources {
 
 impl Sources {
     /// An item of a source's catalog: the only things that are ever fetched from a NAS.
-    async fn item(&self, source: &str, item: &str) -> Result<dlna::Item, SourceError> {
+    pub async fn item(&self, source: &str, item: &str) -> Result<dlna::Item, SourceError> {
         let list = self.list.read().await;
         list.iter()
             .find(|x| x.id == source)
@@ -143,6 +144,13 @@ impl Sources {
             .find(|i| i.id == item)
             .cloned()
             .ok_or(SourceError::UnknownMedia)
+    }
+}
+
+/// The media server's state is the player, which owns the sources.
+impl FromRef<Player> for Sources {
+    fn from_ref(player: &Player) -> Self {
+        player.sources.clone()
     }
 }
 
@@ -240,45 +248,6 @@ pub async fn media(
     Ok(Json(entries))
 }
 
-const FORWARDED: [header::HeaderName; 4] = [
-    header::CONTENT_TYPE,
-    header::CONTENT_LENGTH,
-    header::CONTENT_RANGE,
-    header::ACCEPT_RANGES,
-];
-
-/// Streams the file from the NAS, passing Range through: the webview's GStreamer seeks with it.
-pub async fn serve(
-    State(s): State<Sources>,
-    Path((id, item)): Path<(String, String)>,
-    req: Request,
-) -> Result<Response, SourceError> {
-    let dlna::Item { url, mime, .. } = s.item(&id, &item).await?;
-    let mut upstream = s.http.get(url);
-    if let Some(range) = req.headers().get(header::RANGE) {
-        upstream = upstream.header(header::RANGE, range.clone());
-    }
-    let res = upstream
-        .send()
-        .await
-        .map_err(|e| SourceError::Unreachable(e.to_string()))?;
-    let status = StatusCode::from_u16(res.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
-    let mut headers = HeaderMap::new();
-    for name in FORWARDED {
-        if let Some(v) = res.headers().get(&name) {
-            headers.insert(name, v.clone());
-        }
-    }
-    // Some servers send octet-stream; the catalog's DLNA type lets WebKit pick a demuxer.
-    let generic = headers
-        .get(header::CONTENT_TYPE)
-        .is_none_or(|v| v == "application/octet-stream");
-    if generic && let Ok(v) = mime.parse() {
-        headers.insert(header::CONTENT_TYPE, v);
-    }
-    Ok((status, headers, Body::from_stream(res.bytes_stream())).into_response())
-}
-
 /// The captions of a media, as the WebVTT a `<track>` needs.
 pub async fn captions(
     State(s): State<Sources>,
@@ -313,10 +282,13 @@ pub async fn captions(
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::{dlna::tests::fixtures, *};
     use axum::{
         Router,
+        body::Body,
+        extract::Request,
+        http::HeaderMap,
         routing::{get, post},
     };
     use tower::ServiceExt;
@@ -324,7 +296,7 @@ mod tests {
     const VIDEO: &[u8] = b"0123456789abcdefghij";
 
     /// A minimal DLNA server: description, a two-level Browse, and one file with Range support.
-    async fn fake_nas() -> String {
+    pub async fn fake_nas() -> String {
         fake_nas_with("1\n00:00:00,133 --> 00:00:02,200\nBonjour\n".into()).await
     }
 
@@ -369,7 +341,6 @@ mod tests {
             .route("/sources", get(list).post(add))
             .route("/sources/{id}", axum::routing::delete(remove))
             .route("/sources/{id}/media", get(media))
-            .route("/sources/{id}/media/{item}", get(serve))
             .route("/sources/{id}/media/{item}/captions", get(super::captions))
             .with_state(Sources::default())
     }
@@ -401,7 +372,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn adds_a_nas_lists_its_media_and_serves_a_range() {
+    async fn adds_a_nas_and_lists_its_media() {
         let nas = fake_nas().await;
         let app = app();
 
@@ -435,16 +406,6 @@ mod tests {
             .map(|m| m["title"].as_str().unwrap().to_owned())
             .collect();
         assert_eq!(titles, ["Gumball 1", "MrBeast Games"]);
-
-        let req = Request::get(format!("/sources/{id}/media/1"))
-            .header(header::RANGE, "bytes=2-5")
-            .body(Body::empty())
-            .unwrap();
-        let (status, headers, body) = call(&app, req).await;
-        assert_eq!(status, StatusCode::PARTIAL_CONTENT);
-        assert_eq!(body, b"2345");
-        assert_eq!(headers[header::CONTENT_RANGE], "bytes 2-5/20");
-        assert_eq!(headers[header::CONTENT_TYPE], "video/x-matroska");
 
         let (status, _, body) = call(&app, post_source(&nas)).await;
         assert_eq!(
@@ -527,81 +488,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_catalog_items_are_served() {
-        let nas = fake_nas().await;
+    async fn forgets_a_removed_source() {
         let app = app();
-        let (_, _, body) = call(&app, post_source(&nas)).await;
+        let (_, _, body) = call(&app, post_source(&fake_nas().await)).await;
         let id = json(&body)["id"].as_str().unwrap().to_owned();
-        for uri in [
-            format!("/sources/{id}/media/nope"),
-            "/sources/nope/media/1".to_owned(),
-        ] {
-            let (status, _, _) = call(&app, Request::get(&uri).body(Body::empty()).unwrap()).await;
-            assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
-        }
-        let (status, _, _) = call(
-            &app,
-            Request::delete(format!("/sources/{id}"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::NO_CONTENT);
-        let (status, _, _) = call(
-            &app,
-            Request::get(format!("/sources/{id}/media/1"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::NOT_FOUND);
-    }
+        let media = format!("/sources/{id}/media");
+        assert_eq!(get_uri(&app, &media).await.0, StatusCode::OK);
 
-    /// Against the dev NAS: `just nas-up`, then `cargo test -- --ignored real_nas`.
-    #[tokio::test]
-    #[ignore]
-    async fn real_nas() {
-        let address = std::env::var("DOKKODI_TEST_NAS").unwrap_or_else(|_| "127.0.0.1:8200".into());
-        let app = app();
-        let (status, _, body) = call(&app, post_source(&address)).await;
-        assert_eq!(
-            status,
-            StatusCode::CREATED,
-            "{}",
-            String::from_utf8_lossy(&body)
-        );
-        let id = json(&body)["id"].as_str().unwrap().to_owned();
-        let (_, _, body) = call(
-            &app,
-            Request::get(format!("/sources/{id}/media"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        let media = json(&body);
-        println!("{media:#}");
-        let first = media[0]["id"].as_str().unwrap();
-        let uri = format!("/sources/{id}/media/{}", urlencode(first));
-        let (status, _, body) = call(
-            &app,
-            Request::get(uri)
-                .header(header::RANGE, "bytes=0-99")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!((status, body.len()), (StatusCode::PARTIAL_CONTENT, 100));
-    }
-
-    fn urlencode(s: &str) -> String {
-        s.bytes()
-            .map(|b| {
-                if b.is_ascii_alphanumeric() {
-                    (b as char).to_string()
-                } else {
-                    format!("%{b:02X}")
-                }
-            })
-            .collect()
+        let remove = Request::delete(format!("/sources/{id}"))
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(call(&app, remove).await.0, StatusCode::NO_CONTENT);
+        assert_eq!(get_uri(&app, &media).await.0, StatusCode::NOT_FOUND);
     }
 }

@@ -1,4 +1,4 @@
-mod fetch;
+pub mod fetch;
 mod grants;
 mod net;
 mod store;
@@ -54,6 +54,11 @@ pub fn sync_grants(
     grants::sync(&plugins_dir(&app)?, &grants)
 }
 
+/// Hosts the user lets a plugin reach.
+pub fn network_hosts(app: &tauri::AppHandle, id: &str) -> Result<Vec<String>, String> {
+    grants::network_hosts(&plugins_dir(app)?, id)
+}
+
 /// THE network door of plugins (rules in `fetch.rs` and `net.rs`). `kind` is "text" (returns the
 /// body) or "image" (returns a `data:` URI). Needs the `network` consent, kept on the Rust side.
 #[tauri::command]
@@ -63,7 +68,7 @@ pub async fn plugin_fetch(
     url: String,
     kind: String,
 ) -> Result<String, String> {
-    let allowed = grants::network_hosts(&plugins_dir(&app)?, &id)?;
+    let allowed = network_hosts(&app, &id)?;
     match kind.as_str() {
         "text" => fetch::get(&url, &allowed, false, net::MAX_TEXT).await,
         "image" => fetch::get(&url, &allowed, true, net::MAX_IMAGE).await,

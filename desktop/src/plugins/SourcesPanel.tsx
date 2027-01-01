@@ -7,6 +7,9 @@ import { getServices, type LibraryItem } from "./services";
 import type { Installed } from "./types";
 import { ItemList } from "./ui/ItemList";
 
+type Found = SourceResult & { pluginId: string };
+
+const originOf = (r: Found) => ({ kind: "plugin" as const, pluginId: r.pluginId, url: r.streamUrl });
 const sub = (r: SourceResult) => [r.year, r.license].filter(Boolean).join(" · ");
 
 /** Search through the `source` plugins, details from the `metadata` plugins, play or add to the library. */
@@ -14,7 +17,7 @@ export function SourcesPanel({ installed }: Readonly<{ installed: Installed[] }>
   const sources = installed.filter((p) => p.manifest.type === "source" && statusOf(p.manifest) === "running");
   const [query, setQuery] = useState("");
   const [answers, setAnswers] = useState<SourceAnswer[] | null>(null);
-  const [picked, setPicked] = useState<SourceResult | null>(null);
+  const [picked, setPicked] = useState<Found | null>(null);
   const [meta, setMeta] = useState<MetadataAnswer | null>(null);
   const [library, setLibrary] = useState<LibraryItem[]>([]);
 
@@ -31,13 +34,13 @@ export function SourcesPanel({ installed }: Readonly<{ installed: Installed[] }>
     setAnswers(await searchSources(query));
   }
 
-  async function pick(r: SourceResult) {
+  async function pick(r: Found) {
     setPicked(r);
     setMeta(null);
     setMeta(await resolveMetadata({ title: r.title, year: r.year, kind: "movie" }));
   }
 
-  const results = answers?.flatMap((a) => a.results) ?? [];
+  const results = answers?.flatMap((a) => a.results.map((r) => ({ ...r, pluginId: a.pluginId }))) ?? [];
 
   return (
     <section aria-labelledby="sources-title" className="space-y-3">
@@ -106,11 +109,11 @@ export function SourcesPanel({ installed }: Readonly<{ installed: Installed[] }>
             </div>
           </div>
           <div className="flex gap-2">
-            <Button onClick={() => getServices().player.play({ title: picked.title, url: picked.streamUrl })}>Lire</Button>
+            <Button onClick={() => getServices().player.play({ title: picked.title, origin: originOf(picked) })}>Lire</Button>
             <Button
               variant="outline"
               onClick={() =>
-                void getServices().library.add({ id: picked.id, title: picked.title, kind: "movie", year: picked.year, url: picked.streamUrl })
+                void getServices().library.add({ id: picked.id, title: picked.title, kind: "movie", year: picked.year, origin: originOf(picked) })
               }
             >
               Ajouter à la médiathèque
@@ -128,7 +131,7 @@ export function SourcesPanel({ installed }: Readonly<{ installed: Installed[] }>
             items={library.map((i) => ({ title: i.title, subtitle: i.year ? String(i.year) : undefined, action: i.id }))}
             onActivate={(it) => {
               const item = library.find((i) => i.id === it.action)!;
-              if (item.url) getServices().player.play({ title: item.title, url: item.url });
+              if (item.origin) getServices().player.play({ title: item.title, origin: item.origin });
             }}
           />
         </div>

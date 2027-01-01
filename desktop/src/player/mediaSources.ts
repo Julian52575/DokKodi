@@ -13,6 +13,11 @@ const MESSAGES: Record<string, string> = {
   browse_failed: "Le serveur a refusé de lister son catalogue.",
   already_added: "Cette source est déjà ajoutée.",
   unknown_source: "Cette source n'existe plus.",
+  unknown_media: "Ce média n'existe plus sur la source.",
+  unavailable: "Le serveur refuse de fournir ce média.",
+  refused: "Lecture refusée : l'adresse du média n'est pas autorisée.",
+  not_media: "Cette adresse ne mène pas à un média.",
+  stream_failed: "Impossible d'ouvrir le flux vidéo.",
   server_down: "Impossible de contacter le serveur de médias de l'application.",
 };
 
@@ -81,9 +86,8 @@ export async function removeSource(source: MediaSource): Promise<void> {
 export const listMedia = (sourceId: string) => call<MediaEntry[]>(`/sources/${sourceId}/media`);
 
 /** DLNA ids hold `$` and `/`, hence the encoding. */
-export const mediaUrl = (b: string, sourceId: string, mediaId: string) => `${b}/sources/${sourceId}/media/${encodeURIComponent(mediaId)}`;
-
-export const captionsUrl = (b: string, sourceId: string, mediaId: string) => `${mediaUrl(b, sourceId, mediaId)}/captions`;
+export const captionsUrl = (b: string, sourceId: string, mediaId: string) =>
+  `${b}/sources/${sourceId}/media/${encodeURIComponent(mediaId)}/captions`;
 
 /** Adds the saved addresses the server does not know yet; one failing NAS does not stop the others. */
 export async function restoreSources(): Promise<{ sources: MediaSource[]; failed: { address: string; error: SourceError }[] }> {

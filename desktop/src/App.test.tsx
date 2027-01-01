@@ -18,7 +18,7 @@ function renderApp(section: "videos" | "extensions" = "extensions") {
 }
 import { accept, stopAll } from "./plugins/loader";
 import type { Manifest } from "./plugins/types";
-import { createMemoryLibrary, createMemoryPlayer, getServices, setServices } from "./plugins/services";
+import { createMemoryLibrary, createPlayer, getServices, setServices } from "./plugins/services";
 import { uiStore } from "./plugins/ui/uiStore";
 import { FakeWorker, installFakeWorker, uninstallFakeWorker } from "./test-utils/fakeWorker";
 import { makeManifest } from "./test-utils/manifest";
@@ -56,7 +56,7 @@ const weather = (temp: number) => async (url: unknown) =>
 beforeEach(() => {
   localStorage.clear();
   uiStore.reset();
-  setServices({ library: createMemoryLibrary(), player: createMemoryPlayer() });
+  setServices({ library: createMemoryLibrary(), player: createPlayer() });
   localStorage.removeItem("theme:active");
   installFakeWorker();
   disk = [];
@@ -72,7 +72,8 @@ beforeEach(() => {
       return nextInstall.manifest;
     }
     if (cmd === "list_catalog") return catalogData;
-    if (cmd === "sync_grants") return;
+    if (cmd === "sync_grants" || cmd === "close_stream") return;
+    if (cmd === "open_stream") return { id: "st1", url: "http://127.0.0.1:5555/player/streams/st1" };
     if (cmd === "plugin_fetch") {
       const a = args as { url: string; kind: string };
       return net(a.url, a.kind);
@@ -944,7 +945,11 @@ describe("the three plugin types working together", () => {
     await user.click(within(details).getByRole("button", { name: "Lire" }));
     const playing = await screen.findByRole("region", { name: "Lecture en cours" });
     expect(within(playing).getByText(/En lecture/)).toBeInTheDocument();
-    expect(getServices().player.state().url).toBe("https://archive.org/download/sintel/Sintel%20720p.mp4");
+    expect(getServices().player.state().origin).toEqual({
+      kind: "plugin",
+      pluginId: archive.manifest.id,
+      url: "https://archive.org/download/sintel/Sintel%20720p.mp4",
+    });
     const footer = () => within(document.querySelector('[data-slot-name="footer"]') as HTMLElement);
     expect(await footer().findByText("En lecture : Sintel")).toBeInTheDocument();
 
@@ -967,7 +972,7 @@ describe("the three plugin types working together", () => {
     await user.click(await footer().findByRole("button", { name: "Annuler" }));
     expect(await footer().findByText("Minuteur de veille", { selector: "span" })).toBeInTheDocument();
 
-    await act(async () => getServices().player.play({ title: "Film", url: "https://archive.org/x.mp4" }));
+    await act(async () => getServices().player.play({ title: "Film", origin: { kind: "plugin", pluginId: "a.a", url: "https://archive.org/x.mp4" } }));
     await user.click(await footer().findByRole("button", { name: "15 min" }));
     await act(async () => getServices().player.stop());
     expect(await footer().findByRole("button", { name: "15 min" })).toBeInTheDocument(); // timer gone
@@ -980,7 +985,7 @@ describe("the three plugin types working together", () => {
   it("the player buttons pause, resume and stop", async () => {
     web();
     const user = await setup([]);
-    await act(async () => getServices().player.play({ title: "Film", url: "https://archive.org/x.mp4" }));
+    await act(async () => getServices().player.play({ title: "Film", origin: { kind: "plugin", pluginId: "a.a", url: "https://archive.org/x.mp4" } }));
     const region = await screen.findByRole("region", { name: "Lecture en cours" });
     await user.click(within(region).getByRole("button", { name: "Pause" }));
     expect(await within(region).findByText(/En pause/)).toBeInTheDocument();

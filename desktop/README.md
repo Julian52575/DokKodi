@@ -23,6 +23,7 @@ flowchart TB
 
     subgraph core["Cœur Rust : src-tauri/"]
         cmds["Commandes Tauri<br/>et plugin HTTP"]
+        player["Lecteur : un flux<br/>par lecture"]
         media["Serveur de médias<br/>127.0.0.1, port aléatoire"]
         api["API d'appairage<br/>0.0.0.0:4242"]
     end
@@ -35,7 +36,11 @@ flowchart TB
     ui -- "invoke()" --> cmds
     video -- "HTTP + Range" --> media
     cmds -- "https" --> web
-    media -- "Browse UPnP,<br/>HTTP + Range" --> nas
+    cmds -- "ouvre, ferme" --> player
+    media -- "lit le flux" --> player
+    player -- "https + Range" --> web
+    player -- "HTTP + Range" --> nas
+    media -- "Browse UPnP" --> nas
     phone -- "réseau local" --> api
 ```
 
@@ -43,10 +48,11 @@ flowchart TB
 | ------ | -- | ---- |
 | **Interface React** | `src/App.tsx`, `src/plugins/`, `src/components/` | Écran d'accueil, sources, gestionnaire de plugins, QR code d'appairage. |
 | **Plugins** | `src/plugins/` (broker), `src-tauri/src/plugins/` (store) | JavaScript tiers, chacun dans son propre Web Worker, qui n'agit qu'à travers les contrôles de permissions du broker. Voir [docs/plugins](../docs/plugins/README.md). |
-| **Lecteur vidéo** | `src/player/` | La section *Vidéos* : l'utilisateur ajoute l'adresse d'un NAS, voit si elle est acceptée ou pourquoi elle est refusée, choisit un média dans son catalogue et le lit dans un `<video>` alimenté par le serveur de médias. Les adresses sont gardées dans `localStorage` et rajoutées au démarrage. |
-| **Service de lecture** | `src/plugins/services.ts` | Interface `PlayerService` utilisée par les plugins. Encore une version en mémoire, pas reliée au lecteur vidéo. |
+| **Lecteur vidéo** | `src/player/` | La section *Vidéos* : l'utilisateur ajoute l'adresse d'un NAS, voit si elle est acceptée ou pourquoi elle est refusée, et choisit un média dans son catalogue. `MediaPlayer` garde le `<video>` en accord avec le service de lecture. Les adresses sont gardées dans `localStorage` et rajoutées au démarrage. |
+| **Service de lecture** | `src/plugins/services.ts` | Interface `PlayerService` : ce qui est lu, commandé par l'app et par les plugins. `NowPlaying` affiche l'unique `<video>` de l'app. |
+| **Lecteur Rust** | `src-tauri/src/player.rs` | Ouvre et vérifie l'origine de chaque lecture (NAS ou plugin), puis en fait un flux local dédié, le seul que lit `<video>`. |
 | **Commandes Tauri** | `src-tauri/src/plugins.rs`, `src-tauri/src/api/config.rs` | Fonctions Rust que l'interface appelle avec `invoke` ([comment](https://tauri.app/develop/calling-rust/)). |
-| **Serveur de médias** | `src-tauri/src/api/sources/` | Vérifie les sources de médias ajoutées par l'utilisateur (serveurs DLNA/UPnP, comme un NAS), parcourt leur catalogue et relaie leurs fichiers avec prise en charge de `Range`. En loopback uniquement. La webview lit depuis lui car WebKitGTK ne lit pas les URL `asset://`. |
+| **Serveur de médias** | `src-tauri/src/api/sources/` | Vérifie les sources de médias ajoutées par l'utilisateur (serveurs DLNA/UPnP, comme un NAS), parcourt leur catalogue et sert les flux du lecteur avec prise en charge de `Range`. En loopback uniquement. La webview lit depuis lui car WebKitGTK ne lit pas les URL `asset://`. |
 | **API d'appairage** | `src-tauri/src/api/`, `src-tauri/src/core/pairing/` | Permet à l'app mobile de trouver le desktop et de s'y appairer par QR code. Ouverte au réseau local, sans jeton. |
 | **Garde-fou** | `src-tauri/src/webview_guard.rs` | Quitte l'app aussitôt si le processus de la page web meurt, au lieu de laisser une fenêtre blanche. Linux uniquement pour l'instant. |
 

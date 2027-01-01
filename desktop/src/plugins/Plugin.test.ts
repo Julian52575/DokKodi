@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { FakeWorker, installFakeWorker, uninstallFakeWorker } from "../test-utils/fakeWorker";
 import { makeManifest } from "../test-utils/manifest";
 import { DEAD_AFTER_MS, HOOK_TIMEOUT_MS, PING_EVERY_MS, Plugin } from "./Plugin";
-import { createMemoryLibrary, createMemoryPlayer, setServices } from "./services";
+import { createMemoryLibrary, createPlayer, setServices } from "./services";
 import { saveSettings } from "./settings";
 import type { Manifest, Permission } from "./types";
 import { uiStore } from "./ui/uiStore";
@@ -547,9 +547,9 @@ describe("broker: library and player", () => {
 
   it("reads the library without exposing file locations", async () => {
     const library = createMemoryLibrary();
-    await library.add({ id: "1", title: "Sintel", kind: "movie", year: 2010, url: "https://archive.org/secret.mp4" });
+    await library.add({ id: "1", title: "Sintel", kind: "movie", year: 2010, origin: { kind: "plugin", pluginId: "a.a", url: "https://archive.org/secret.mp4" } });
     await library.add({ id: "2", title: "Song", kind: "track" });
-    setServices({ library, player: createMemoryPlayer() });
+    setServices({ library, player: createPlayer() });
 
     const rows = (await lib().hook("q", { kind: "movie" })) as Record<string, unknown>[];
     expect(rows).toEqual([{ id: "1", title: "Sintel", kind: "movie", year: 2010 }]);
@@ -558,7 +558,7 @@ describe("broker: library and player", () => {
 
   it("clamps the query: text length, limit, unknown kind", async () => {
     const query = vi.fn().mockResolvedValue([]);
-    setServices({ library: { ...createMemoryLibrary(), query }, player: createMemoryPlayer() });
+    setServices({ library: { ...createMemoryLibrary(), query }, player: createPlayer() });
     await lib().hook("q", { kind: "weird", text: "x".repeat(500), limit: 9999 });
     await lib().hook("q", {});
     expect(query.mock.calls[0][0]).toEqual({ kind: undefined, text: "x".repeat(100), limit: 50 });
@@ -576,9 +576,9 @@ describe("broker: library and player", () => {
     ).plugin;
 
   it("controls the player with playback.control", async () => {
-    const p = createMemoryPlayer();
+    const p = createPlayer();
     setServices({ library: createMemoryLibrary(), player: p });
-    p.play({ title: "Sintel", url: "https://archive.org/x.mp4" });
+    p.play({ title: "Sintel", origin: { kind: "plugin", pluginId: "a.a", url: "https://archive.org/x.mp4" } });
     const plugin = player(["playback.control"]);
 
     await plugin.hook("c", "pause");
@@ -591,22 +591,22 @@ describe("broker: library and player", () => {
   });
 
   it("refuses an invalid seek position", async () => {
-    setServices({ library: createMemoryLibrary(), player: createMemoryPlayer() });
+    setServices({ library: createMemoryLibrary(), player: createPlayer() });
     const plugin = player(["playback.control"]);
     await expect(plugin.hook("c", "seek", -5)).rejects.toThrow("position invalide");
     await expect(plugin.hook("c", "seek", "abc")).rejects.toThrow("position invalide");
   });
 
   it("refuses control without playback.control, and state without playback.events", async () => {
-    setServices({ library: createMemoryLibrary(), player: createMemoryPlayer() });
+    setServices({ library: createMemoryLibrary(), player: createPlayer() });
     await expect(player(["playback.events"]).hook("c", "pause")).rejects.toThrow("permission refusée : playback.control");
     await expect(player(["playback.control"]).hook("state")).rejects.toThrow("permission refusée : playback.events");
   });
 
   it("tells what is playing, never the stream address", async () => {
-    const p = createMemoryPlayer();
+    const p = createPlayer();
     setServices({ library: createMemoryLibrary(), player: p });
-    p.play({ title: "Sintel", url: "https://archive.org/private-token.mp4" });
+    p.play({ title: "Sintel", origin: { kind: "plugin", pluginId: "a.a", url: "https://archive.org/private-token.mp4" } });
     const state = await player(["playback.events"]).hook("state");
     expect(state).toEqual({ status: "playing", title: "Sintel", position: 0 });
     expect(JSON.stringify(state)).not.toContain("private-token");

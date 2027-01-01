@@ -4,13 +4,15 @@ use std::{net::ToSocketAddrs, time::Duration};
 
 use super::{net, reqwest};
 
-/// `image == false`: returns the body as text. `image == true`: returns a `data:` URI.
+/// A client that only reaches the checked address of `target`, ready for a timeout.
 ///
-/// In order: https only; the host is a DNS name from `allowed`; every address it resolves to is
-/// public (no NAS, router, localhost); we connect to the address we checked (no second lookup that
-/// could answer differently); no redirect; 10 s; the body is cut at `max` bytes while downloading.
-pub async fn get(url: &str, allowed: &[String], image: bool, max: usize) -> Result<String, String> {
-    let target = reqwest::Url::parse(url).map_err(|e| e.to_string())?;
+/// In order: https only, without credentials; the host is a DNS name from `allowed`; every address it
+/// resolves to is public (no NAS, router, localhost); the client connects to the address we checked
+/// (no second lookup that could answer differently) and follows no redirect.
+pub async fn pinned_client(
+    target: &reqwest::Url,
+    allowed: &[String],
+) -> Result<reqwest::ClientBuilder, String> {
     if !target.username().is_empty() || target.password().is_some() {
         return Err("identifiants dans l'adresse interdits".into());
     }
@@ -28,11 +30,20 @@ pub async fn get(url: &str, allowed: &[String], image: bool, max: usize) -> Resu
     .map_err(|e| format!("hôte introuvable : {e}"))?;
     let addr = net::pick_public_addr(&addrs)?;
 
-    let client = reqwest::Client::builder()
+    Ok(reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(10))
         .user_agent("DokKodi/0.1 (plugin runtime)")
-        .resolve(&host, addr)
+        .resolve(&host, addr))
+}
+
+/// `image == false`: returns the body as text. `image == true`: returns a `data:` URI.
+///
+/// On top of the rules of `pinned_client`: 10 s; the body is cut at `max` bytes while downloading.
+pub async fn get(url: &str, allowed: &[String], image: bool, max: usize) -> Result<String, String> {
+    let target = reqwest::Url::parse(url).map_err(|e| e.to_string())?;
+    let client = pinned_client(&target, allowed)
+        .await?
+        .timeout(Duration::from_secs(10))
         .build()
         .map_err(|e| e.to_string())?;
     let mut res = client.get(target).send().await.map_err(|e| e.to_string())?;
