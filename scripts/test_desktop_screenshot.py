@@ -1,4 +1,7 @@
 """Tests of desktop_screenshot.py. Run with `just scripts-check`, which builds the app first."""
+import argparse
+import contextlib
+import io
 import struct
 import subprocess
 import sys
@@ -6,6 +9,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 import desktop_screenshot as tool
 
@@ -60,6 +64,29 @@ class RealApp(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         steps = [line.split(":")[0] for line in run.stdout.splitlines()][:4]
         self.assertEqual(steps, ["fill", "click", "wait_text", "click"])
+
+    def test_clicks_a_small_target_far_from_the_corner(self):
+        # Driven from here: no page of the app has such a button without a NAS or a plugin.
+        class Page(tool.Page):
+            clicked = None
+
+            def add_target(self, _):
+                self.js("""
+                    const b = document.createElement("button");
+                    b.textContent = "target";
+                    b.style.cssText = "position: fixed; right: 0; bottom: 0; width: 16px; height: 16px; overflow: hidden";
+                    b.onclick = () => { b.dataset.clicked = "yes"; };
+                    document.body.append(b);""")
+
+            def read_target(self, _):
+                Page.clicked = self.js("return find(BUTTONS, 'target')[0].dataset.clicked;")
+
+        args = argparse.Namespace(out=self.out, size="1280x1200", timeout=20, app=tool.APP,
+                                  steps=[("add_target", ""), ("click", "target"), ("read_target", "")])
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home, tempfile.TemporaryFile("w+") as log, \
+                mock.patch.object(tool, "Page", Page), contextlib.redirect_stdout(io.StringIO()):
+            tool.run(args, home, log)
+        self.assertEqual(Page.clicked, "yes")
 
     def test_reports_a_missing_target(self):
         run = self.shoot("--timeout", "3", "--click", "No such button")

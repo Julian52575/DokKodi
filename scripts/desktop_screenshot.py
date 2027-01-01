@@ -170,6 +170,7 @@ def start_screen(size: str, screen_dir: str, log) -> tuple[subprocess.Popen, str
         ready, ready_w = os.pipe()
         xvfb = subprocess.Popen(
             ["Xvfb", f":{number}", "-screen", "0", f"{size}x24", "-fbdir", screen_dir,
+             "-dpi", "96",  # Xvfb's default of 100 makes WebKit zoom the page, and the driver's clicks then miss
              "-nolisten", "unix", "-nolisten", "tcp", "-displayfd", str(ready_w)],
             pass_fds=[ready_w], stdout=log, stderr=log, start_new_session=True)
         os.close(ready_w)
